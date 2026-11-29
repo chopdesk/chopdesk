@@ -42,3 +42,6 @@ next-env.d.ts
 
 # generated on every build
 /public/version.json
+
+# allow the example env file (it has no secrets)
+!.env.example
