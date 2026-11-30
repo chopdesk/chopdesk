@@ -1,4 +1,4 @@
-﻿// lib/shiftReport.ts
+// lib/shiftReport.ts
 // One place that builds the shift report text. The close page and the
 // shift history page both call this, so they can never disagree.
 
@@ -76,7 +76,7 @@ export function buildShiftReport(i: ShiftReportInput): string {
         .join('\n')
     : 'No discrepancies'
 
-  return `*${i.orgName} — Shift Report*
+  return `*${i.orgName}: Shift Report*
 ${dateStr}
 ${openStr} – ${closeStr} (${h}h ${m}m)
 Staff: ${i.staffNames.join(', ')}

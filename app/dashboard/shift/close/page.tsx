@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -169,7 +169,7 @@ export default function ShiftClosePage() {
       <div className="bg-white border-b sticky top-0 z-10 px-4 py-4">
         <div className="flex items-center gap-2 mb-1">
           <ClipboardCheck size={20} className="text-primary" />
-          <span className="font-semibold">Close Shift — Stock Count</span>
+          <span className="font-semibold">Close Shift: Stock Count</span>
         </div>
         <p className="text-sm text-gray-500 mb-3">
           Count what&apos;s physically left of each item. Type 0 if none is left.
@@ -236,7 +236,7 @@ export default function ShiftClosePage() {
                     handleEnter(index)
                   }
                 }}
-                placeholder="—"
+                placeholder="-"
                 className={`w-20 text-center border rounded-lg py-2 text-sm ${
                   bad ? 'border-red-400' : 'border-gray-200'
                 }`}
