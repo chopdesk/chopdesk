@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { signOut, getSession } from '@/lib/auth'
 import AuthGuard from '@/components/AuthGuard'
+import BillingGate from '@/components/BillingGate'
 import { getActiveShift } from '@/lib/shift'
 import ConnectionStatus from '@/components/ConnectionStatus'
 import UpdateBanner, { UpdateButton } from '@/components/UpdateManager'
@@ -528,7 +529,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardShell><BillingGate>{children}</BillingGate></DashboardShell>
     </AuthGuard>
   )
 }
