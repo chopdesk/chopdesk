@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -157,8 +157,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const isHome = path === '/dashboard'
   const isTabRoot = tabs.some((t) => t.path === path)
-  const showBack = !isHome && !isTabRoot
-  const backHiddenOnPC = allItems.some((i) => i.path === path) // these have a sidebar link on PC
+  // The back arrow only appears inside a flow (Payment, Expenses, Shift Details).
+  // Pages reached from the nav, and the Receipt screen, never show it.
+  const hasNoBack =
+    isTabRoot ||
+    allItems.some((i) => i.path === path) ||
+    path === SHIFT_CLOSE ||
+    path === '/dashboard/receipt'
+  const showBack = !isHome && !hasNoBack
 
   const pageTitle = isHome
     ? orgName || 'Chopdesk'
@@ -351,9 +357,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
           <button
             onClick={handleBack}
             aria-label="Go back"
-            className={`mr-1 flex h-10 w-10 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full press text-text-primary ${
-              backHiddenOnPC ? 'md:hidden' : ''
-            }`}
+            className={`mr-1 flex h-10 w-10 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full press text-text-primary `}
           >
             <ChevronLeft size={24} strokeWidth={2} />
           </button>
