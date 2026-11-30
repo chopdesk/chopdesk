@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -24,6 +24,28 @@ const PAYMENT_METHODS = [
   { key: 'split',    label: 'Split',    icon: ArrowLeftRight },
 ] as const
 
+const ORDER_ID_KEY = 'current_order_id'
+
+// One order id per cart, saved on this phone. If the connection drops after the
+// server saved the order, and the cashier leaves this page and comes back, the same
+// id is sent again and the server returns the saved order instead of a second one.
+// If the cart changes (different items or quantities), a new id is made.
+function orderIdFor(cart: CartItem[]): string {
+  const sig = cart.map(i => i.id + ':' + i.quantity).sort().join('|')
+  try {
+    const raw = localStorage.getItem(ORDER_ID_KEY)
+    if (raw) {
+      const saved = JSON.parse(raw) as { id?: unknown; sig?: unknown }
+      if (typeof saved.id === 'string' && saved.sig === sig) return saved.id
+    }
+    const id = crypto.randomUUID()
+    localStorage.setItem(ORDER_ID_KEY, JSON.stringify({ id, sig }))
+    return id
+  } catch {
+    return crypto.randomUUID()
+  }
+}
+
 export default function PaymentPage() {
   const router = useRouter()
   const toast  = useToast()
@@ -43,7 +65,7 @@ export default function PaymentPage() {
   // One id per checkout. It is sent with every attempt, so if the connection
   // drops after the server saved the order and the cashier taps again, the
   // server returns the saved order instead of creating a second one.
-  const [orderId] = useState(() => crypto.randomUUID())
+  const [orderId, setOrderId] = useState('')
 
   // `replace: true` is used for every guard bounce and for the final
   // handoff to the receipt - none of those should leave this page sitting
@@ -78,7 +100,9 @@ export default function PaymentPage() {
         navigate('/dashboard/orders', { replace: true })
         return
       }
-      setCart(JSON.parse(saved))
+      const savedCart = JSON.parse(saved) as CartItem[]
+      setCart(savedCart)
+      setOrderId(orderIdFor(savedCart))
 
       // Payment can only happen against the currently open shift. If none
       // is open (shouldn't normally happen if you came from the orders
@@ -112,7 +136,7 @@ export default function PaymentPage() {
   const splitDiff = total - splitSum
 
   const handleConfirmOrder = async () => {
-    if (!session) return
+    if (!session || !orderId) return
     if (!activeShift) {
       toast('No open shift. Start a shift before taking payment.', 'warning')
       return
@@ -167,7 +191,7 @@ export default function PaymentPage() {
     type SavedLine = { name: string; qty: number; unit_price: number }
     const savedLines = order.items_json as SavedLine[]
 
-    localStorage.removeItem('current_order_cart')
+    ['current_order_cart', 'current_order_id'].forEach(k => localStorage.removeItem(k))
     void flushVoiceFeedback(cart.map(i => ({ itemId: i.id, qty: i.quantity })))
     localStorage.setItem('last_order', JSON.stringify({
       orderId:        order.id,
