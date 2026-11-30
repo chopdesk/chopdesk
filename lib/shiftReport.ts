@@ -11,7 +11,7 @@ export type StockLine = {
   quantity: number
 }
 
-export type ExpenseLine = { description: string; amount: number }
+export type ExpenseLine = { description: string; amount: number; method: string }
 
 export type Discrepancy = {
   item_name: string
@@ -65,11 +65,16 @@ export function buildShiftReport(i: ShiftReportInput): string {
     .map(r => `${r.item_name} - ${n(i.soldAmounts[r.item_id] || 0)}`)
     .join('\n') || 'None'
 
-  const expenseTotal = i.expenses.reduce((s, e) => s + e.amount, 0)
-  const expenseLines = i.expenses.length > 0
-    ? i.expenses.map(e => `${e.description} - ${n(e.amount)}`).join('\n')
+  const cashExpenses = i.expenses.filter(e => e.method !== 'transfer')
+  const transferExpenses = i.expenses.filter(e => e.method === 'transfer')
+  const cashExpenseTotal = cashExpenses.reduce((s, e) => s + e.amount, 0)
+  const transferExpenseTotal = transferExpenses.reduce((s, e) => s + e.amount, 0)
+  const expenseTotal = cashExpenseTotal + transferExpenseTotal
+  const listOf = (list: ExpenseLine[]) => list.length > 0
+    ? list.map(e => `${e.description} - ${n(e.amount)}`).join('\n')
     : 'None'
-
+  const cashExpenseLines = listOf(cashExpenses)
+  const transferExpenseLines = listOf(transferExpenses)
   const discrepancyLines = i.discrepancies.length > 0
     ? i.discrepancies
         .map(d => `${d.item_name}: ${d.variance > 0 ? '+' : ''}${d.variance} (expected ${d.expected}, counted ${d.counted})`)
@@ -93,11 +98,16 @@ Cash: ${n(i.revenueCash)}
 Transfer: ${n(i.revenueTransfer)}
 Total: ${n(i.revenueTotal)}
 
-*Expenses (from cash)*
-${expenseLines}
-Total: ${n(expenseTotal)}
+*Expenses paid in cash*
+${cashExpenseLines}
+Total: ${n(cashExpenseTotal)}
 
-Cash after expenses: ${n(i.revenueCash - expenseTotal)}
+*Expenses paid by transfer*
+${transferExpenseLines}
+Total: ${n(transferExpenseTotal)}
+
+Cash after expenses: ${n(i.revenueCash - cashExpenseTotal)}
+Transfer after expenses: ${n(i.revenueTransfer - transferExpenseTotal)}
 
 *Stock Discrepancies*
 ${discrepancyLines}

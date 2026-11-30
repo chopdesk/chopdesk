@@ -28,6 +28,7 @@ type ShiftCloseRow = {
 }
 
 type ExpenseRow = {
+  method: string
   description: string
   amount: number
 }
@@ -150,13 +151,14 @@ function ShiftDetailContent() {
       // Expenses
       const { data: expenses, error: expensesError } = await supabase
         .from('expenses')
-        .select('description, amount')
+        .select('description, amount, payment_method')
         .eq('shift_id', shift.id)
       if (expensesError) throw new Error(expensesError.message)
 
       const expenseRows: ExpenseRow[] = (expenses || []).map(e => ({
         description: e.description,
         amount: Number(e.amount),
+        method: e.payment_method,
       }))
 
       setSummary(buildShiftReport({
