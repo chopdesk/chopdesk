@@ -8,6 +8,7 @@ import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import { wasInvolved } from '@/lib/shiftReport'
 import Spinner from '@/components/Spinner'
+import VoiceCountMic from '@/components/VoiceCountMic'
 import { ClipboardCheck, CheckCircle2 } from 'lucide-react'
 
 // Note: this page deliberately never loads the expected remaining quantity.
@@ -166,6 +167,12 @@ export default function ShiftClosePage() {
 
   return (
     <div className="min-h-full bg-bg-subtle pb-32">
+      <VoiceCountMic
+        mode="close"
+        items={rows.map(r => ({ id: r.item_id, name: r.item_name }))}
+        values={counts}
+        onSet={(itemId, qty) => setCounts(prev => ({ ...prev, [itemId]: String(qty) }))}
+      />
       <div className="bg-white border-b sticky top-0 z-10 px-4 py-4">
         <div className="flex items-center gap-2 mb-1">
           <ClipboardCheck size={20} className="text-primary" />
