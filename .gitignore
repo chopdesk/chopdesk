@@ -45,3 +45,6 @@ next-env.d.ts
 
 # allow the example env file (it has no secrets)
 !.env.example
+
+# Supabase CLI scratch files
+supabase/.temp/
