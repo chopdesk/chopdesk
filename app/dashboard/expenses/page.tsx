@@ -12,6 +12,7 @@ import { Plus, Trash2, X, Banknote, Smartphone } from 'lucide-react'
 
 type Expense = {
   id: string
+  staff_id: string
   description: string
   amount: number
   payment_method: string
@@ -104,10 +105,13 @@ export default function ExpensesPage() {
 
   const handleDelete = async (id: string) => {
     if (!activeShift) return
-    const { error } = await supabase.from('expenses').delete().eq('id', id)
+    const { data: deleted, error } = await supabase.from('expenses').delete().eq('id', id).select('id')
     if (error) {
       console.error(error)
       toast("Couldn't delete that expense. Try again.", 'error')
+    } else if (!deleted || deleted.length === 0) {
+      toast('You can only delete expenses you added.', 'error')
+      fetchExpenses(activeShift.id)
     } else {
       toast('Expense deleted', 'info')
       fetchExpenses(activeShift.id)
@@ -212,12 +216,14 @@ export default function ExpensesPage() {
                     <p className="t-body text-danger font-semibold">
                       ₦{expense.amount.toLocaleString()}
                     </p>
-                    <button
+                    {(session?.role === 'owner' || expense.staff_id === session?.id) && (
+<button
                       onClick={() => setShowDeleteConfirm(expense.id)}
                       aria-label="Delete expense" className="press text-text-muted min-h-0 min-w-0 w-9 h-9 -mr-2 flex items-center justify-center rounded-full"
                     >
                       <Trash2 size={14} />
                     </button>
+)}
                   </div>
                 </div>
               ))}
