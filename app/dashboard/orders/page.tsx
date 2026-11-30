@@ -422,9 +422,9 @@ export default function OrdersPage() {
               <h3 className="font-medium text-sm sm:text-base">{item.name}</h3>
               <p className="text-xs text-gray-400 mt-0.5">{item.unit}</p>
               <p className="text-primary font-semibold mt-2 text-sm sm:text-base">₦{item.price.toLocaleString()}</p>
-              {!outOfStock && remaining < 10 && (
-                <p className="text-xs text-orange-500 mt-1">{remaining} left</p>
-              )}
+              <p className={`text-xs mt-1 ${outOfStock ? 'text-danger' : remaining < 10 ? 'text-orange-500' : 'text-text-muted'}`}>
+                {outOfStock ? 'Out of stock' : `${remaining} left`}
+              </p>
             </button>
           )
         })}
