@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -86,13 +86,6 @@ function ShiftDetailContent() {
       const itemNameById: Record<string, string> = {}
       stockRows.forEach(r => { itemNameById[r.item_id] = r.item_name })
 
-      // Prices, for the ₦-per-item breakdown
-      const { data: menu, error: menuError } = await supabase
-        .from('menu_items')
-        .select('id, price')
-      if (menuError) throw new Error(menuError.message)
-      const priceMap: Record<string, number> = {}
-      menu?.forEach(m => { priceMap[m.id] = Number(m.price) })
 
       // Recorded discrepancies from close time
       const { data: closeRows, error: closeError } = await supabase
@@ -136,7 +129,7 @@ function ShiftDetailContent() {
       // Revenue
       const { data: orders, error: ordersError } = await supabase
         .from('orders')
-        .select('cash_amount, transfer_amount, total')
+        .select('cash_amount, transfer_amount, total, items_json')
         .eq('shift_id', shift.id)
       if (ordersError) throw new Error(ordersError.message)
 
@@ -144,6 +137,15 @@ function ShiftDetailContent() {
       const revenueTransfer = (orders || []).reduce((s, o) => s + Number(o.transfer_amount || 0), 0)
       const revenueTotal = (orders || []).reduce((s, o) => s + Number(o.total || 0), 0)
       const orderCount = (orders || []).length
+
+      // What each item really sold for: the prices charged on the orders themselves,
+      // so changing or deleting a menu item later never changes an old report
+      const soldAmounts: Record<string, number> = {}
+      for (const o of orders || []) {
+        for (const l of (o.items_json || []) as { item_id: string; subtotal: number }[]) {
+          soldAmounts[l.item_id] = (soldAmounts[l.item_id] || 0) + Number(l.subtotal || 0)
+        }
+      }
 
       // Expenses
       const { data: expenses, error: expensesError } = await supabase
@@ -163,7 +165,7 @@ function ShiftDetailContent() {
         closedAt: shift.closed_at,
         staffNames,
         stock: stockRows,
-        prices: priceMap,
+        soldAmounts,
         orderCount,
         revenueCash,
         revenueTransfer,

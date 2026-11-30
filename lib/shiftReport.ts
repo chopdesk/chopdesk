@@ -26,7 +26,7 @@ export type ShiftReportInput = {
   closedAt: string
   staffNames: string[]
   stock: StockLine[]
-  prices: Record<string, number>
+  soldAmounts: Record<string, number>
   orderCount: number
   revenueCash: number
   revenueTransfer: number
@@ -62,7 +62,7 @@ export function buildShiftReport(i: ShiftReportInput): string {
   const soldQtyLines = items.map(r => `${r.item_name}: ${soldOf(r)} ${r.unit}`).join('\n') || 'None'
   const totalSold = items.reduce((s, r) => s + soldOf(r), 0)
   const soldAmountLines = items
-    .map(r => `${r.item_name} - ${n(soldOf(r) * (i.prices[r.item_id] || 0))}`)
+    .map(r => `${r.item_name} - ${n(i.soldAmounts[r.item_id] || 0)}`)
     .join('\n') || 'None'
 
   const expenseTotal = i.expenses.reduce((s, e) => s + e.amount, 0)
