@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 // components/VoiceOrderMic.tsx
 // The voice assistant for the Orders screen.
@@ -80,7 +80,9 @@ export default function VoiceOrderMic({ menu, onAdd, cart, onProceed, lift = fal
   const batchIds = useRef(new Map<number, string>())
   // the latest order, for the "yes" check
   const cartRef = useRef(cart)
-  cartRef.current = cart
+  useEffect(() => {
+    cartRef.current = cart
+  })
 
   // phrases staff taught by hand, plus phrases the app learned and staff backed enough times
   const phrases = useMemo(() => [...taught, ...promoteLearned(learning, taught)], [taught, learning])
@@ -299,7 +301,7 @@ export default function VoiceOrderMic({ menu, onAdd, cart, onProceed, lift = fal
       return
     }
     const { lines, problems } = best.result
-    const batch = Date.now()
+    const batch = new Date().getTime()
 
     // keep the sentence (text only) so the app can learn from it later; never blocks the order
     const session = getSession()

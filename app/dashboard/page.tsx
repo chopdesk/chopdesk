@@ -29,7 +29,7 @@ export default function DashboardPage() {
       if (!orgId) return
 
       // "Today" in Lagos time (UTC+1, no daylight saving): midnight to midnight
-      const lagosNow = new Date(Date.now() + 60 * 60 * 1000)
+      const lagosNow = new Date(new Date().getTime() + 60 * 60 * 1000)
       const lagosDate = lagosNow.toISOString().split('T')[0]
       const dayStart = new Date(lagosDate + 'T00:00:00+01:00')
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000)

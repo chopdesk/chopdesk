@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 // components/VoiceCountMic.tsx
 // The voice assistant for Shift start (opening stock) and Close Shift (the count).
@@ -105,9 +105,11 @@ export default function VoiceCountMic({ mode, items, values, onSet }: Props) {
 
   // latest copies, so the spoken answer never works from an old screen
   const valuesRef = useRef(values)
-  valuesRef.current = values
   const notesRef = useRef(notes)
-  notesRef.current = notes
+  useEffect(() => {
+    valuesRef.current = values
+    notesRef.current = notes
+  })
 
   const phrases = useMemo(() => [...taught, ...promoteLearned(learning, taught)], [taught, learning])
 
