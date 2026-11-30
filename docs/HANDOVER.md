@@ -108,3 +108,20 @@ The complete problem list is in the Claude Doc linked above (sections 4 to 7).
 ### Prompt to paste
 
 I am Judah. This is my project, Chopdesk. Read docs/HANDOVER.md first, then README.md, docs/architecture.md and docs/database.md. Follow the Working rules in HANDOVER.md exactly: one step at a time, exact PowerShell commands, files created from the terminal, SQL only in the Supabase SQL Editor, no em dashes in app text, and checks before each push because I work directly on main. Start by asking me to run `git status` and `git log --oneline -5`, then continue from "Next steps", number 1.
+
+## Progress log, 30 Nov 2026 (evening)
+
+- Billing step 3 database part DONE. Migration 0017 (billing_payments table, Paystack codes on organizations) and migration 0018 (apply_payment function) are both run on chopdesk-dev and committed. apply_payment saves the payment and extends paid_until in one all-or-nothing step, and the same Paystack reference can never count twice. Only the service role can call it.
+- Edge Function paystack-webhook DEPLOYED to chopdesk-dev with --no-verify-jwt. Code is in supabase/functions/paystack-webhook/index.ts (commit ff0ab48). URL: https://xcjtzwveetwbbxnxvgvs.supabase.co/functions/v1/paystack-webhook
+- This version handles charge.success ONLY. It checks the signature, ignores anything under NGN 10,000 or not in NGN, finds the business from metadata.org_id (first payment) or from paystack_customer_code (renewals), then calls apply_payment. Other events are accepted and ignored for now.
+- Secret PAYSTACK_SECRET_KEY (test key) is set in Supabase. Part of the test key was pasted in a chat, so rotate it in Paystack and set it again before go-live. Never type the live key anywhere except Judah's own terminal.
+- Paystack test webhook URL: set it to the URL above in Settings, API Keys & Webhooks, Test Webhook URL. Confirm this was done.
+- supabase/config.toml exists locally and is not committed. It has no secrets. Decide later whether to commit it.
+- Known limit: if one Paystack customer pays for two businesses, a renewal cannot be matched by customer code. create-checkout should always send org_id in metadata.
+
+### Next, in order
+
+1. Add the other webhook events: invoice.payment_failed sets past_due; subscription.create stores paystack_subscription_code; subscription.disable and subscription.not_renew set canceled.
+2. Build create-checkout (signed-in owner only) that starts a Paystack transaction with plan PLN_a6kobbj37f8d826 and org_id in the metadata.
+3. Subscribe button calls create-checkout. Show paid-until date to owners.
+4. Full test with a Paystack test card on Test Kitchen only.
