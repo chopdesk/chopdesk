@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -7,6 +7,7 @@ import { getSession } from '@/lib/auth'
 import { getActiveShift, ensureJoined, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import Spinner from '@/components/Spinner'
+import VoiceCountMic from '@/components/VoiceCountMic'
 import { ArrowRight, Play, Users, Utensils } from 'lucide-react'
 
 type MenuItem = {
@@ -187,6 +188,12 @@ export default function ShiftGatePage() {
 
   return (
     <div className="min-h-full bg-bg-subtle pb-36">
+      <VoiceCountMic
+        mode="shift"
+        items={menuItems}
+        values={openingQty}
+        onSet={(itemId, qty) => setOpeningQty(prev => ({ ...prev, [itemId]: String(qty) }))}
+      />
       <div className="mx-auto w-full max-w-3xl space-y-4 p-4 md:p-6">
         {/* Hero */}
         <div className="rounded-[18px] bg-primary p-5 text-white md:flex md:items-center md:justify-between md:gap-8 md:p-6">
