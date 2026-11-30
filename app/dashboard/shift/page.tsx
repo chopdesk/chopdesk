@@ -91,46 +91,29 @@ export default function ShiftGatePage() {
     setSubmitting(true)
 
     try {
-      // 1. Create the shift
-      const { data: newShift, error: shiftError } = await supabase
-        .from('shifts')
-        .insert({
-          org_id: userSession.org_id,
-          location_id: userSession.location_id,
-          opened_by: userSession.id,
-          // opened_at is set by the database
-        })
-        .select()
-        .single()
+      // One database call does everything in a single transaction: it creates the
+      // shift, logs opening stock for every menu item (0 if left blank) and records
+      // the opener. Either all of it is saved or none of it.
+      const p_stock = menuItems.map(item => ({
+        item_id: item.id,
+        qty: Math.max(0, parseInt(openingQty[item.id] || '0', 10) || 0),
+      }))
 
-      if (shiftError) throw new Error(shiftError.message)
-
-      // 2. Log opening stock for every menu item (0 if left blank —
-      // meaning it wasn't cooked today)
-      const stockRows = menuItems.map(item => {
-        const qty = parseInt(openingQty[item.id] || '0') || 0
-        return {
-          org_id: userSession.org_id,
-          shift_id: newShift.id,
-          item_id: item.id,
-          item_name: item.name,
-          unit: item.unit,
-          opening_qty: qty,
-          added_qty: 0,
-          quantity: qty,
-        }
+      const { error: openError } = await supabase.rpc('open_shift', {
+        p_location_id: userSession.location_id,
+        p_stock,
       })
 
-      if (stockRows.length > 0) {
-        const { error: stockError } = await supabase
-          .from('shift_stock')
-          .insert(stockRows)
-
-        if (stockError) throw new Error(stockError.message)
+      if (openError) {
+        // P0001 = a message our own database function wrote for the user
+        if (openError.code === 'P0001') {
+          toast(openError.message, 'warning')
+          setSubmitting(false)
+          init()
+          return
+        }
+        throw new Error(openError.message)
       }
-
-      // 3. Record the opener as the first participant
-      await ensureJoined(newShift.id, userSession.id)
 
       router.push('/dashboard/orders')
 
