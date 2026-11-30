@@ -25,25 +25,29 @@ export default function DashboardPage() {
   const loadDashboard = async () => {
     try {
       setLoading(true)
-      const today = new Date().toISOString().split('T')[0]
+      const orgId = getSession()?.org_id
+      if (!orgId) return
 
-      const { count: orderCount } = await supabase
-        .from('orders')
-        .select('*', { count: 'exact', head: true })
-        .gte('created_at', `${today}T00:00:00`)
-        .lte('created_at', `${today}T23:59:59`)
+      // "Today" in Lagos time (UTC+1, no daylight saving): midnight to midnight
+      const lagosNow = new Date(Date.now() + 60 * 60 * 1000)
+      const lagosDate = lagosNow.toISOString().split('T')[0]
+      const dayStart = new Date(lagosDate + 'T00:00:00+01:00')
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000)
 
       const { data: orders } = await supabase
         .from('orders')
         .select('total')
-        .gte('created_at', `${today}T00:00:00`)
-        .lte('created_at', `${today}T23:59:59`)
+        .eq('org_id', orgId)
+        .gte('created_at', dayStart.toISOString())
+        .lt('created_at', dayEnd.toISOString())
 
+      const orderCount = orders?.length || 0
       const totalRevenue = orders?.reduce((sum, o) => sum + o.total, 0) || 0
 
       const { count: staffCount } = await supabase
         .from('memberships')
         .select('*', { count: 'exact', head: true })
+        .eq('org_id', orgId)
         .eq('status', 'active')
 
       // Find the current shift, and — if one's open — its low-stock items.
@@ -54,12 +58,20 @@ export default function DashboardPage() {
 
       let lowStockCount = 0
       if (shift) {
-        const { data: lowStock } = await supabase
+        const { data: settingRows } = await supabase
+          .from('settings')
+          .select('key, value')
+          .eq('org_id', orgId)
+        const high = parseInt(settingRows?.find(s => s.key === 'stock_threshold_high')?.value || '30')
+        const { data: stockRows } = await supabase
           .from('shift_stock')
-          .select('item_name, quantity')
+          .select('quantity, opening_qty')
           .eq('shift_id', shift.id)
-          .lt('quantity', 5)
-        lowStockCount = lowStock?.length || 0
+          .eq('org_id', orgId)
+        // Same rule as the Stock page: anything that is not "Good" counts as low
+        lowStockCount = (stockRows || []).filter(r =>
+          r.opening_qty === 0 || (r.quantity / r.opening_qty) * 100 <= high
+        ).length
       }
 
       setStats({
@@ -100,6 +112,7 @@ export default function DashboardPage() {
           </h1>
           <p className="text-sm text-text-secondary">
             {new Date().toLocaleDateString('en-NG', {
+              timeZone: 'Africa/Lagos',
               weekday: 'long',
               year: 'numeric',
               month: 'long',
