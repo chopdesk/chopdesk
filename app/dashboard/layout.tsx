@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Home, ShoppingBag, Package, Clock,
   Utensils, Receipt, History, Users,
-  LogOut, Menu, X, ChevronRight, ChevronLeft, Mic,
+  LogOut, Menu, X, ChevronRight, ChevronLeft, Mic, CreditCard,
 } from 'lucide-react'
 import { signOut, getSession } from '@/lib/auth'
 import AuthGuard from '@/components/AuthGuard'
@@ -29,6 +29,7 @@ const TEAM = { name: 'Team', icon: Users, path: '/dashboard/team' }
 const VOICE = { name: 'Voice', icon: Mic, path: '/dashboard/voice' }
 const ORDER_HISTORY = { name: 'Order History', icon: Receipt, path: '/dashboard/order-history' }
 const SHIFT_HISTORY = { name: 'Shift History', icon: History, path: '/dashboard/shifts' }
+const SUBSCRIPTION = { name: 'Subscription', icon: CreditCard, path: '/dashboard/subscription' }
 
 // Phone bottom bar: Orders sits in the middle because it is the most used screen
 const tabs = [HOME, STOCK, ORDERS, SHIFT]
@@ -36,7 +37,7 @@ const tabs = [HOME, STOCK, ORDERS, SHIFT]
 // Sidebar and the "More" sheet share the same groups
 const groups: { label: string | null; items: typeof tabs }[] = [
   { label: null, items: [HOME, ORDERS, STOCK, SHIFT] },
-  { label: 'Manage', items: [MENU, TEAM, VOICE] },
+  { label: 'Manage', items: [MENU, TEAM, VOICE, SUBSCRIPTION] },
   { label: 'Records', items: [ORDER_HISTORY, SHIFT_HISTORY] },
 ]
 const moreGroups = groups.slice(1)
@@ -78,6 +79,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [orgName, setOrgName] = useState('')
   const [firstName, setFirstName] = useState('')
+  const [isOwner, setIsOwner] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [shiftOpen, setShiftOpen] = useState(false)
   const shiftActive = useRef<boolean | null>(null)
@@ -96,6 +98,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     const session = getSession()
     setOrgName(session?.org_name || '')
     setFirstName(session?.first_name || '')
+    setIsOwner(session?.role === 'owner')
   }, [])
 
   // The tap highlights instantly; once the route really changes, trust the route
@@ -116,6 +119,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshShift()
   }, [path, refreshShift])
+
+  // The Subscription page is for owners only
+  const visibleGroups = isOwner
+    ? groups
+    : groups.map((g) => ({ ...g, items: g.items.filter((i) => i.path !== SUBSCRIPTION.path) }))
+  const visibleMoreGroups = visibleGroups.slice(1)
 
   const current = pending ?? path
   const activePath = parentOf[current] ?? current
@@ -288,7 +297,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             />
           )}
 
-          {groups.map((group, gi) => (
+          {visibleGroups.map((group, gi) => (
             <div
               key={group.label ?? 'main'}
               className={gi > 0 ? 'mt-2 border-t border-border pt-2 lg:mt-4 lg:border-0 lg:pt-0' : ''}
@@ -483,7 +492,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto border-t border-border pb-2">
-          {moreGroups.map((group) => (
+          {visibleMoreGroups.map((group) => (
             <div key={group.label}>
               <p className="t-small px-5 pb-1 pt-4 font-medium uppercase tracking-wide text-text-muted">
                 {group.label}

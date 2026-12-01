@@ -16,7 +16,7 @@ import {
 
 // When a business is locked, these pages still work. Reports are never held hostage,
 // and Close Shift stays open so a shift left open can always be finished.
-const OWNER_PAGES = ['/dashboard/shifts', '/dashboard/order-history', '/dashboard/shift/close']
+const OWNER_PAGES = ['/dashboard/shifts', '/dashboard/order-history', '/dashboard/shift/close', '/dashboard/subscription']
 const STAFF_PAGES = ['/dashboard/shift/close']
 
 function trialText(days: number | null): string {
@@ -264,7 +264,7 @@ export default function BillingGate({ children }: { children: React.ReactNode })
   }
 
   let banner = ''
-  if (owner && billing) {
+  if (owner && billing && path !== '/dashboard/subscription') {
     if (billing.locked) banner = 'Orders are paused until you subscribe.'
     else if (billing.phase === 'trial' && (billing.daysLeft ?? 99) <= 3) banner = trialText(billing.daysLeft)
     else if (billing.phase === 'grace') banner = graceText(billing.daysLeft)
