@@ -70,3 +70,26 @@ export function writeBillingCache(orgId: string, billing: Billing): void {
     // storage unavailable - the lock screen still works, just without the local copy
   }
 }
+/** Asks the server to start a Paystack card payment. Returns the address to open, or a message to show. */
+export async function startCheckout(orgId: string): Promise<{ url: string } | { error: string }> {
+  const fallback = 'Could not start the payment. Please try again.'
+  try {
+    const { data, error } = await supabase.functions.invoke('create-checkout', {
+      body: { org_id: orgId, return_url: `${window.location.origin}/dashboard/` },
+    })
+    if (error) {
+      // the server's own message (for example "Only the owner can subscribe.") is in the response body
+      const response = (error as { context?: unknown }).context
+      if (response instanceof Response) {
+        const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+        if (body && typeof body.error === 'string') return { error: body.error }
+      }
+      return { error: fallback }
+    }
+    const url = (data as { url?: unknown } | null)?.url
+    if (typeof url === 'string' && url.startsWith('https://')) return { url }
+    return { error: fallback }
+  } catch {
+    return { error: 'Could not reach the server. Check your internet and try again.' }
+  }
+}
