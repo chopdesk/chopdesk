@@ -1,16 +1,32 @@
 ﻿// paystack-webhook (billing step 3)
 // Receives events from Paystack. Runs on Deno inside Supabase, not in the Next.js app.
-// This version handles charge.success only. Other events are accepted and ignored.
 //
-// Needs these secrets: PAYSTACK_SECRET_KEY (typed by Judah with `supabase secrets set`).
+// Events handled:
+//   charge.success             apply_payment (saves the payment, extends paid_until)
+//   subscription.create        apply_billing_event (stores the Paystack codes)
+//   invoice.payment_failed     apply_billing_event (active becomes past_due)
+//   subscription.disable       apply_billing_event (becomes canceled)
+//   subscription.not_renew     apply_billing_event (becomes canceled)
+// Every other event is accepted and ignored.
+//
+// Needs the secret PAYSTACK_SECRET_KEY (typed by Judah with `supabase secrets set`).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are given to the function by Supabase itself.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+
+type Db = ReturnType<typeof createClient>
 
 // A real subscription payment is NGN 10,000 = 1,000,000 kobo. Anything smaller is ignored.
 const MIN_AMOUNT_KOBO = 1_000_000
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const BILLING_EVENTS = new Set([
+  'subscription.create',
+  'invoice.payment_failed',
+  'subscription.disable',
+  'subscription.not_renew',
+])
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -44,6 +60,108 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
+function metaOrgId(d: Record<string, any>): string | null { // deno-lint-ignore no-explicit-any
+  const m = d?.metadata?.org_id
+  return typeof m === 'string' && UUID_RE.test(m) ? m : null
+}
+
+function customerCodeOf(d: Record<string, any>): string | null { // deno-lint-ignore no-explicit-any
+  const c = d?.customer?.customer_code
+  return typeof c === 'string' && c ? c : null
+}
+
+async function handleCharge(db: Db, d: Record<string, any>): Promise<Response> { // deno-lint-ignore no-explicit-any
+  const reference = typeof d.reference === 'string' ? d.reference : ''
+  const amount = Number(d.amount)
+  const currency = typeof d.currency === 'string' ? d.currency : ''
+  const customerCode = customerCodeOf(d)
+
+  if (
+    d.status !== 'success' ||
+    !reference ||
+    !Number.isInteger(amount) ||
+    currency !== 'NGN' ||
+    amount < MIN_AMOUNT_KOBO
+  ) {
+    console.warn('paystack-webhook: ignored a payment that is not a subscription payment', reference)
+    return json({ ok: true, ignored: 'not a subscription payment' })
+  }
+
+  // Which business paid? First payment: metadata.org_id. Renewals: the customer code.
+  let orgId = metaOrgId(d)
+  if (!orgId && customerCode) {
+    const { data, error } = await db
+      .from('organizations')
+      .select('id')
+      .eq('paystack_customer_code', customerCode)
+      .limit(2)
+    if (error) {
+      console.error('paystack-webhook: lookup failed', error.message)
+      return json({ error: 'database error' }, 500)
+    }
+    if (data && data.length === 1) orgId = (data[0] as { id: string }).id
+  }
+
+  if (!orgId) {
+    // Retrying will not help, so answer 200. The reference is in the log to fix by hand.
+    console.error('paystack-webhook: no business matched for payment', reference)
+    return json({ ok: true, ignored: 'no business matched' })
+  }
+
+  const { data: result, error } = await db.rpc('apply_payment', {
+    p_org: orgId,
+    p_reference: reference,
+    p_amount_kobo: amount,
+    p_currency: currency,
+    p_customer_code: customerCode,
+  })
+
+  if (error) {
+    // 500 makes Paystack send the event again. apply_payment is safe to repeat.
+    console.error('paystack-webhook: apply_payment failed', error.message)
+    return json({ error: 'database error' }, 500)
+  }
+
+  console.log('paystack-webhook: payment', reference, 'result', result)
+  return json({ ok: true, result })
+}
+
+async function handleBillingEvent(
+  db: Db,
+  type: string,
+  d: Record<string, any>, // deno-lint-ignore no-explicit-any
+): Promise<Response> {
+  // The subscription code sits in a different place depending on the event.
+  const rawCode = d.subscription_code ?? d.subscription?.subscription_code
+  const subscriptionCode = typeof rawCode === 'string' && rawCode ? rawCode : null
+  const customerCode = customerCodeOf(d)
+
+  const { data: result, error } = await db.rpc('apply_billing_event', {
+    p_event: type,
+    p_org: metaOrgId(d),
+    p_customer_code: customerCode,
+    p_subscription_code: subscriptionCode,
+  })
+
+  if (error) {
+    console.error('paystack-webhook: apply_billing_event failed', type, error.message)
+    return json({ error: 'database error' }, 500)
+  }
+
+  if (result === 'no_org') {
+    console.error('paystack-webhook: no business matched for', type, subscriptionCode, customerCode)
+    // subscription.create can arrive before the payment saved the customer code.
+    // Answer 500 so Paystack sends it again later. Other events: nothing to retry.
+    if (type === 'subscription.create') {
+      return json({ error: 'business not found yet' }, 500)
+    }
+    return json({ ok: true, ignored: 'no business matched' })
+  }
+
+  console.log('paystack-webhook:', type, 'result', result)
+  return json({ ok: true, result })
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') {
     return json({ error: 'method not allowed' }, 405)
@@ -73,70 +191,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: 'bad json' }, 400)
   }
 
-  if (event?.event !== 'charge.success') {
-    return json({ ok: true, ignored: String(event?.event ?? 'unknown') })
-  }
+  const type = typeof event?.event === 'string' ? event.event : ''
+  const data = event?.data ?? {}
 
-  const d = event.data ?? {}
-  const reference = typeof d.reference === 'string' ? d.reference : ''
-  const amount = Number(d.amount)
-  const currency = typeof d.currency === 'string' ? d.currency : ''
-  const customerCode =
-    typeof d.customer?.customer_code === 'string' ? d.customer.customer_code : null
-
-  if (
-    d.status !== 'success' ||
-    !reference ||
-    !Number.isInteger(amount) ||
-    currency !== 'NGN' ||
-    amount < MIN_AMOUNT_KOBO
-  ) {
-    console.warn('paystack-webhook: ignored a payment that is not a subscription payment', reference)
-    return json({ ok: true, ignored: 'not a subscription payment' })
-  }
-
-  const supabase = createClient(supabaseUrl, serviceKey, {
+  const db = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  // Which business paid? First payment: metadata.org_id. Renewals: the customer code.
-  let orgId: string | null = null
-  const metaOrg = d.metadata?.org_id
-  if (typeof metaOrg === 'string' && UUID_RE.test(metaOrg)) {
-    orgId = metaOrg
-  } else if (customerCode) {
-    const { data, error } = await supabase
-      .from('organizations')
-      .select('id')
-      .eq('paystack_customer_code', customerCode)
-      .limit(2)
-    if (error) {
-      console.error('paystack-webhook: lookup failed', error.message)
-      return json({ error: 'database error' }, 500)
-    }
-    if (data && data.length === 1) orgId = data[0].id
-  }
+  if (type === 'charge.success') return await handleCharge(db, data)
+  if (BILLING_EVENTS.has(type)) return await handleBillingEvent(db, type, data)
 
-  if (!orgId) {
-    // Retrying will not help, so answer 200. The reference is in the log to fix by hand.
-    console.error('paystack-webhook: no business matched for payment', reference)
-    return json({ ok: true, ignored: 'no business matched' })
-  }
-
-  const { data: result, error } = await supabase.rpc('apply_payment', {
-    p_org: orgId,
-    p_reference: reference,
-    p_amount_kobo: amount,
-    p_currency: currency,
-    p_customer_code: customerCode,
-  })
-
-  if (error) {
-    // 500 makes Paystack send the event again. apply_payment is safe to repeat.
-    console.error('paystack-webhook: apply_payment failed', error.message)
-    return json({ error: 'database error' }, 500)
-  }
-
-  console.log('paystack-webhook: payment', reference, 'result', result)
-  return json({ ok: true, result })
+  return json({ ok: true, ignored: type || 'unknown' })
 })
