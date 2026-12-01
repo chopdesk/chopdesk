@@ -108,6 +108,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
+  // 4b. Optional: where Paystack sends the owner if they close the payment page without paying.
+  let cancelUrl: string | undefined
+  if (typeof body?.cancel_url === 'string') {
+    try {
+      const u = new URL(body.cancel_url)
+      if (u.protocol === 'https:' || u.protocol === 'http:') cancelUrl = u.toString()
+    } catch {
+      // ignore a bad address
+    }
+  }
   // 5. Start the Paystack transaction. The plan code makes it a monthly subscription.
   let paystackRes: Response
   try {
@@ -123,7 +133,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         currency: 'NGN',
         plan: PLAN_CODE,
         callback_url: callbackUrl,
-        metadata: { org_id: orgId },
+        metadata: { org_id: orgId, cancel_action: cancelUrl },
       }),
     })
   } catch (e) {

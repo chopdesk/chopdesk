@@ -12,7 +12,26 @@ export type Billing = {
 
 // Until Paystack is connected, owners subscribe by chatting on WhatsApp
 const BILLING_WHATSAPP = '2349050778673'
-export const PRICE_LABEL = '₦10,000'
+export const PRICE_LABEL = '\u20A610,000'
+export const PRICE_PER_DAY_LABEL = '\u20A6333'
+
+/** What the owner gets for the price. Short, plain, and true to what the app does today. */
+export function planFeatures(maxPeople = 5): string[] {
+  return [
+    'Orders, stock and shifts for your whole kitchen',
+    'Take orders by voice',
+    `Up to ${maxPeople} people on one price`,
+    'Reports and records that always stay yours',
+  ]
+}
+
+/** 12 December 2026 */
+export function formatDate(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+}
 
 const PHASES: BillingPhase[] = ['founding', 'trial', 'trial_ended', 'active', 'grace', 'expired']
 const CACHE_KEY = 'chopdesk_billing'
@@ -75,7 +94,12 @@ export async function startCheckout(orgId: string): Promise<{ url: string } | { 
   const fallback = 'Could not start the payment. Please try again.'
   try {
     const { data, error } = await supabase.functions.invoke('create-checkout', {
-      body: { org_id: orgId, return_url: `${window.location.origin}/dashboard/subscription/` },
+      body: {
+        org_id: orgId,
+        return_url: `${window.location.origin}/dashboard/subscription/`,
+        // where Paystack sends the owner if they close the payment page without paying
+        cancel_url: `${window.location.origin}/dashboard/subscription/?cancelled=1`,
+      },
     })
     if (error) {
       // the server's own message (for example "Only the owner can subscribe.") is in the response body
@@ -177,4 +201,60 @@ export async function manageSubscription(
   } catch {
     return { error: 'Could not reach the server. Check your internet and try again.' }
   }
+}
+
+// ---- "Did this person just go to pay?" memory ----
+// Saved just before the owner leaves for Paystack, so the app can welcome them back
+// properly even if they return a different way (Back button, reopening the app).
+const CHECKOUT_KEY = 'chopdesk_checkout'
+const CHECKOUT_MAX_AGE_MS = 3 * 60 * 60 * 1000
+
+export function markCheckoutStarted(orgId: string, phase: BillingPhase | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.setItem(CHECKOUT_KEY, JSON.stringify({ orgId, phase, at: Date.now() }))
+  } catch {
+    // storage unavailable - the return page still works from the payment reference
+  }
+}
+
+export function readCheckoutStarted(orgId: string): { phase: BillingPhase | null } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(CHECKOUT_KEY)
+    if (!raw) return null
+    const saved = JSON.parse(raw) as { orgId?: string; phase?: string | null; at?: number }
+    if (saved.orgId !== orgId || typeof saved.at !== 'number') return null
+    if (Date.now() - saved.at > CHECKOUT_MAX_AGE_MS) return null
+    const phase = PHASES.includes(saved.phase as BillingPhase) ? (saved.phase as BillingPhase) : null
+    return { phase }
+  } catch {
+    return null
+  }
+}
+
+export function clearCheckoutStarted(): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.removeItem(CHECKOUT_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+// ---- Tell the rest of the app the billing state changed ----
+// The Subscription page learns about a payment first. This lets the lock screen know straight away,
+// so the owner is never shown a lock screen right after paying.
+const BILLING_EVENT = 'chopdesk:billing'
+
+export function announceBilling(orgId: string, billing: Billing): void {
+  if (typeof window === 'undefined') return
+  writeBillingCache(orgId, billing)
+  window.dispatchEvent(new CustomEvent<Billing>(BILLING_EVENT, { detail: billing }))
+}
+
+export function listenBilling(handler: (billing: Billing) => void): () => void {
+  const onEvent = (e: Event) => handler((e as CustomEvent<Billing>).detail)
+  window.addEventListener(BILLING_EVENT, onEvent)
+  return () => window.removeEventListener(BILLING_EVENT, onEvent)
 }

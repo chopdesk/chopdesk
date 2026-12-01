@@ -1,23 +1,32 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CheckCircle2, Clock, CreditCard, MessageCircle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, Clock, CreditCard, Lock, MessageCircle, RefreshCw } from 'lucide-react'
 import { getSession, type UserSession } from '@/lib/auth'
 import {
   PRICE_LABEL,
+  announceBilling,
+  clearCheckoutStarted,
   fetchBilling,
   fetchPayments,
   fetchSubscription,
+  formatDate,
   manageSubscription,
-  startCheckout,
+  planFeatures,
   subscribeLink,
   type Billing,
   type PaymentRow,
   type Subscription,
 } from '@/lib/billing'
 import { useToast } from '@/lib/toast'
-import Spinner from '@/components/Spinner'
+import { useCheckout } from '@/components/billing/useCheckout'
+import {
+  ConfirmingScreen,
+  DelayedScreen,
+  RedirectScreen,
+  SuccessScreen,
+} from '@/components/billing/BillingScreens'
 
 type Tone = 'good' | 'warn' | 'bad' | 'info'
 
@@ -25,20 +34,20 @@ type View = {
   title: string
   detail: string
   tone: Tone
-  subscribeLabel: string | null
-  card: boolean
+  subscribeLabel: string | null // big button: pay by card
+  card: boolean // owner has a card on file
+  cardPrimary: boolean // the card needs fixing, so Update card is the big button
   cancel: boolean
 }
 
 const TONE_ICON = { good: CheckCircle2, warn: AlertTriangle, bad: AlertTriangle, info: Clock }
 const TONE_COLOR = { good: 'text-success', warn: 'text-warning', bad: 'text-danger', info: 'text-primary' }
+const TONE_BAND = { good: 'bg-success/10', warn: 'bg-accent-light', bad: 'bg-danger/10', info: 'bg-primary-light' }
 
-function formatDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-}
+const POLL_TRIES = 12
+const POLL_GAP_MS = 2500
+
+type Flow = null | 'confirming' | 'success' | 'delayed'
 
 function formatMoney(p: PaymentRow): string {
   const naira = p.amountKobo / 100
@@ -52,15 +61,14 @@ function describe(sub: Subscription, billing: Billing | null): View {
   const paidDate = formatDate(sub.paidUntil)
   const locked = billing?.locked === true
   const grace = billing?.phase === 'grace'
+  const base = { card: false, cardPrimary: false, cancel: false, subscribeLabel: null as string | null }
 
   if (sub.isFounding) {
     return {
+      ...base,
       title: 'Founding customer',
-      detail: 'Your business is a founding customer and is not asked to pay right now. Thank you for backing Chopdesk from the start.',
+      detail: 'You are not asked to pay right now. Thank you for backing Chopdesk from the start.',
       tone: 'good',
-      subscribeLabel: null,
-      card: false,
-      cancel: false,
     }
   }
 
@@ -69,98 +77,154 @@ function describe(sub: Subscription, billing: Billing | null): View {
     if (end > now) {
       const days = Math.max(1, Math.ceil((end - now) / 86400000))
       return {
-        title: 'Free trial',
-        detail: `${days} ${days === 1 ? 'day' : 'days'} left. Your trial ends on ${formatDate(sub.trialEndsAt)}. Subscribing starts your paid month today.`,
+        ...base,
+        title: `${days} ${days === 1 ? 'day' : 'days'} left in your free trial`,
+        detail: `Your trial ends on ${formatDate(sub.trialEndsAt)}. Subscribe now and your paid month starts today.`,
         tone: 'info',
-        subscribeLabel: 'Subscribe',
-        card: false,
-        cancel: false,
+        subscribeLabel: 'Subscribe now',
       }
     }
     return {
-      title: 'Free trial ended',
+      ...base,
+      title: 'Your free trial has ended',
       detail: 'Subscribe to keep taking orders and running shifts. Your reports and records are safe.',
       tone: 'bad',
-      subscribeLabel: 'Subscribe',
-      card: false,
-      cancel: false,
+      subscribeLabel: 'Subscribe now',
     }
   }
 
   if (sub.status === 'canceled') {
     if (paidUntil > now) {
       return {
+        ...base,
         title: 'Subscription cancelled',
-        detail: `Your business keeps full access until ${paidDate}. It will not renew after that.`,
+        detail: `You keep full access until ${paidDate}. It will not renew after that.`,
         tone: 'warn',
         subscribeLabel: 'Subscribe again',
-        card: false,
-        cancel: false,
       }
     }
     return {
-      title: 'Subscription ended',
+      ...base,
+      title: 'Your subscription has ended',
       detail: 'Subscribe to start taking orders again. Your reports and records are safe.',
       tone: 'bad',
       subscribeLabel: 'Subscribe again',
-      card: false,
-      cancel: false,
     }
   }
 
   if (sub.status === 'past_due') {
     return {
-      title: 'Payment failed',
+      ...base,
+      title: 'Your last payment failed',
       detail: sub.hasCardPlan
-        ? 'We could not charge your card. Update your card so the next attempt works.'
+        ? 'We could not charge your card. Update your card so the next try works.'
         : 'Your last payment did not go through. Subscribe to keep your business running.',
       tone: 'bad',
-      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe',
+      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe now',
       card: sub.hasCardPlan,
-      cancel: false,
+      cardPrimary: sub.hasCardPlan,
     }
   }
 
   // status is active
   if (locked) {
     return {
-      title: 'Subscription ended',
+      ...base,
+      title: 'Your subscription has ended',
       detail: 'Subscribe to start taking orders again. Your reports and records are safe.',
       tone: 'bad',
-      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe',
+      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe now',
       card: sub.hasCardPlan,
-      cancel: false,
+      cardPrimary: sub.hasCardPlan,
     }
   }
   if (grace) {
     return {
-      title: 'Payment is late',
+      ...base,
+      title: 'Your payment is late',
       detail: 'Your paid time has run out. Orders will stop soon unless a payment goes through.',
       tone: 'warn',
-      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe',
+      subscribeLabel: sub.hasCardPlan ? null : 'Subscribe now',
       card: sub.hasCardPlan,
-      cancel: false,
+      cardPrimary: sub.hasCardPlan,
     }
   }
   if (sub.hasCardPlan) {
     return {
-      title: 'Subscription active',
-      detail: `Your card is charged ${PRICE_LABEL} automatically each month. Next payment around ${paidDate}.`,
+      ...base,
+      title: 'Your subscription is active',
+      detail: `Your card is charged ${PRICE_LABEL} each month. Next payment around ${paidDate}.`,
       tone: 'good',
-      subscribeLabel: null,
       card: true,
       cancel: true,
     }
   }
   return {
+    ...base,
     title: `Paid until ${paidDate}`,
     detail:
-      'This was a one-off payment, so it will not renew by itself. Subscribe by card to have it renew automatically. You are charged today and your paid time moves one month further.',
+      'This was a one-off payment, so it will not renew by itself. Subscribe by card and it renews every month. You pay today and your paid time moves one month further.',
     tone: 'good',
     subscribeLabel: 'Subscribe by card',
-    card: false,
-    cancel: false,
   }
+}
+
+function Skeleton() {
+  return (
+    <div className="mx-auto max-w-2xl">
+      <div className="space-y-3 bg-bg-subtle px-5 py-8 md:px-8">
+        <div className="skeleton h-4 w-24" />
+        <div className="skeleton h-8 w-3/4" />
+        <div className="skeleton h-4 w-full" />
+        <div className="skeleton mt-4 h-14 w-full" />
+      </div>
+    </div>
+  )
+}
+
+// A short question that must be answered, so it sits on top of the page
+function ConfirmSheet({
+  title,
+  body,
+  yes,
+  no,
+  busy,
+  onYes,
+  onNo,
+}: {
+  title: string
+  body: string
+  yes: string
+  no: string
+  busy: boolean
+  onYes: () => void
+  onNo: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 md:items-center" onClick={onNo}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-t-[20px] bg-white px-6 pt-6 md:rounded-[20px]"
+        style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+      >
+        <h2 className="t-h2 text-text-primary">{title}</h2>
+        <p className="t-body mt-2 text-text-secondary">{body}</p>
+        <button onClick={onNo} disabled={busy} className="btn-primary mt-6 h-14 w-full text-[15px]">
+          {no}
+        </button>
+        <button
+          onClick={onYes}
+          disabled={busy}
+          className="t-label mt-1 flex h-12 w-full items-center justify-center text-danger disabled:opacity-50"
+        >
+          {busy ? 'Please wait...' : yes}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export default function SubscriptionPage() {
@@ -171,20 +235,41 @@ export default function SubscriptionPage() {
   const [sub, setSub] = useState<Subscription | null>(null)
   const [billing, setBilling] = useState<Billing | null>(null)
   const [payments, setPayments] = useState<PaymentRow[]>([])
-  const [busy, setBusy] = useState<'subscribe' | 'card' | 'cancel' | 'refresh' | null>(null)
+  const [busy, setBusy] = useState<'card' | 'cancel' | 'refresh' | null>(null)
+  const [leavingForCard, setLeavingForCard] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [flow, setFlow] = useState<Flow>(null)
+  const [paidRef, setPaidRef] = useState('')
   const [message, setMessage] = useState('')
 
+  const orgId = session?.org_id ?? ''
+  const checkout = useCheckout(orgId, billing?.phase ?? null)
+
   // Reads everything fresh from the server. Returns the payments, or null if it could not load.
-  const refresh = useCallback(async (orgId: string): Promise<PaymentRow[] | null> => {
-    const [s, b, p] = await Promise.all([fetchSubscription(orgId), fetchBilling(orgId), fetchPayments(orgId)])
+  // The rest of the app is told too, so the lock screen never shows right after a payment.
+  const refresh = useCallback(async (id: string): Promise<PaymentRow[] | null> => {
+    const [s, b, p] = await Promise.all([fetchSubscription(id), fetchBilling(id), fetchPayments(id)])
     if (!s) return null
     setSub(s)
     setBilling(b)
     setPayments(p)
+    if (b) announceBilling(id, b)
     return p
   }, [])
+
+  // Waits for the webhook to record the payment. Returns true once it shows up.
+  const waitForPayment = useCallback(
+    async (id: string, reference: string, isStopped: () => boolean): Promise<boolean> => {
+      for (let i = 0; i < POLL_TRIES && !isStopped(); i++) {
+        const rows = await refresh(id)
+        if (isStopped()) return false
+        if (rows?.some((p) => p.reference === reference)) return true
+        await new Promise((resolve) => setTimeout(resolve, POLL_GAP_MS))
+      }
+      return false
+    },
+    [refresh]
+  )
 
   useEffect(() => {
     const s = getSession()
@@ -198,30 +283,34 @@ export default function SubscriptionPage() {
       return
     }
 
-    // Coming back from Paystack, the address carries the payment reference.
-    // The webhook can take a few seconds, so wait for it to show up here.
+    // Coming back from Paystack, the address says what happened
     const params = new URLSearchParams(window.location.search)
-    const reference = params.get('reference') || params.get('trxref')
+    const reference = params.get('reference') || params.get('trxref') || ''
+    const cancelled = params.get('cancelled') === '1'
+    if (reference || cancelled) window.history.replaceState(null, '', '/dashboard/subscription/')
+
     let stopped = false
+    const isStopped = () => stopped
 
     ;(async () => {
-      let rows = await refresh(s.org_id)
+      if (reference) {
+        setPaidRef(reference)
+        setFlow('confirming')
+        const found = await waitForPayment(s.org_id, reference, isStopped)
+        if (stopped) return
+        setLoading(false)
+        if (found) clearCheckoutStarted()
+        setFlow(found ? 'success' : 'delayed')
+        return
+      }
+      const rows = await refresh(s.org_id)
       if (stopped) return
       setLoading(false)
-      if (!reference) return
-
-      setConfirming(true)
-      window.history.replaceState(null, '', '/dashboard/subscription/')
-      for (let i = 0; i < 8 && !stopped; i++) {
-        if (rows?.some((p) => p.reference === reference)) break
-        await new Promise((resolve) => setTimeout(resolve, 3000))
-        if (stopped) return
-        rows = await refresh(s.org_id)
+      if (!rows) setMessage('Could not load. Check your internet and try again.')
+      if (cancelled) {
+        clearCheckoutStarted()
+        toast('Payment cancelled. You were not charged.', 'info')
       }
-      if (stopped) return
-      setConfirming(false)
-      if (rows?.some((p) => p.reference === reference)) toast('Payment received. Thank you!', 'success')
-      else setMessage('Your payment can take a few minutes to show here. Tap Refresh in a moment.')
     })()
 
     return () => {
@@ -229,29 +318,24 @@ export default function SubscriptionPage() {
     }
     // toast is left out on purpose so the page does not reload itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, refresh])
+  }, [router, refresh, waitForPayment])
 
-  // If the person comes back from the payment page with the Back button, let the buttons work again
+  // Coming back from Paystack's card page with the Back button: let the page work again
   useEffect(() => {
-    const onShow = () => setBusy(null)
-    window.addEventListener('pageshow', onShow)
-    return () => window.removeEventListener('pageshow', onShow)
-  }, [])
-
-  const orgId = session?.org_id ?? ''
-
-  const onSubscribe = async () => {
-    if (!orgId || busy) return
-    setBusy('subscribe')
-    setMessage('')
-    const result = await startCheckout(orgId)
-    if ('url' in result) {
-      window.location.href = result.url
-      return
+    const reset = () => setLeavingForCard(false)
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) reset()
     }
-    setBusy(null)
-    setMessage(result.error)
-  }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') reset()
+    }
+    window.addEventListener('pageshow', onShow)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('pageshow', onShow)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   const onCard = async () => {
     if (!orgId || busy) return
@@ -259,7 +343,9 @@ export default function SubscriptionPage() {
     setMessage('')
     const result = await manageSubscription(orgId, 'card_link')
     if ('url' in result) {
-      window.location.href = result.url
+      setLeavingForCard(true)
+      window.location.assign(result.url)
+      setBusy(null)
       return
     }
     setBusy(null)
@@ -273,13 +359,14 @@ export default function SubscriptionPage() {
     const result = await manageSubscription(orgId, 'cancel')
     if ('error' in result) {
       setBusy(null)
+      setConfirmCancel(false)
       setMessage(result.error)
       return
     }
     setConfirmCancel(false)
-    toast('Subscription cancelled. You keep access until the paid date.', 'info')
     await refresh(orgId)
     setBusy(null)
+    toast('Subscription cancelled. You keep access until the paid date.', 'info')
   }
 
   const onRefresh = async () => {
@@ -291,145 +378,202 @@ export default function SubscriptionPage() {
     setBusy(null)
   }
 
-  if (loading) {
-    return <Spinner fullScreen />
+  // "Check again" on the screen that says we are still confirming
+  const onCheckAgain = async () => {
+    if (!orgId || !paidRef || busy) return
+    setBusy('refresh')
+    const rows = await refresh(orgId)
+    setBusy(null)
+    if (rows?.some((p) => p.reference === paidRef)) {
+      clearCheckoutStarted()
+      setFlow('success')
+    } else {
+      toast('Not confirmed yet. Please try again in a minute.', 'info')
+    }
   }
+
+  const openHelp = () => window.open(subscribeLink(session?.org_name ?? ''), '_blank', 'noopener,noreferrer')
+
+  /* ---------- Full-screen moments ---------- */
+
+  if (checkout.stage === 'redirecting') return <RedirectScreen />
+  if (leavingForCard) {
+    return <RedirectScreen title="Opening Paystack" note="Update your card there. When you are done, come back to Chopdesk." />
+  }
+  if (flow === 'confirming') return <ConfirmingScreen />
+  if (flow === 'delayed') {
+    return <DelayedScreen checking={busy === 'refresh'} onCheck={onCheckAgain} onLater={() => setFlow(null)} onHelp={openHelp} />
+  }
+  if (flow === 'success') {
+    const row = payments.find((p) => p.reference === paidRef)
+    return (
+      <SuccessScreen
+        orgName={session?.org_name ?? ''}
+        amountText={row ? formatMoney(row) : PRICE_LABEL}
+        paidUntil={sub?.paidUntil ?? null}
+        onContinue={() => router.push('/dashboard/orders')}
+      />
+    )
+  }
+
+  /* ---------- The page ---------- */
+
+  if (loading) return <Skeleton />
 
   if (session && session.role !== 'owner') {
     return (
-      <div className="mx-auto max-w-xl space-y-2 p-4 pb-28 sm:p-6 sm:pb-28">
-        <h1 className="t-h1 text-text-primary">Subscription</h1>
-        <p className="t-body text-text-secondary">Only the owner can manage the subscription. Please ask the owner.</p>
+      <div className="mx-auto max-w-2xl px-5 py-10 text-center md:px-8">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-bg-subtle text-text-secondary">
+          <Lock size={24} />
+        </span>
+        <h2 className="t-h2 mt-4 text-text-primary">Only the owner can manage this</h2>
+        <p className="t-body mt-1 text-text-secondary">Please ask the owner to open the Subscription page.</p>
       </div>
     )
   }
 
-  const view = sub ? describe(sub, billing) : null
-  const Icon = view ? TONE_ICON[view.tone] : Clock
-  const paidDate = formatDate(sub?.paidUntil ?? null)
+  if (!sub) {
+    return (
+      <div className="mx-auto max-w-2xl px-5 py-10 text-center md:px-8">
+        <h2 className="t-h2 text-text-primary">We could not load your subscription</h2>
+        <p className="t-body mt-1 text-text-secondary">{message || 'Check your internet and try again.'}</p>
+        <button onClick={onRefresh} disabled={busy !== null} className="btn-primary mt-6 h-14 w-full text-[15px] sm:w-auto sm:px-10">
+          <RefreshCw size={17} className={busy === 'refresh' ? 'animate-spin' : ''} /> Try again
+        </button>
+      </div>
+    )
+  }
+
+  const view = describe(sub, billing)
+  const Icon = TONE_ICON[view.tone]
+  const paidDate = formatDate(sub.paidUntil)
+  const working = busy !== null || checkout.stage !== 'idle'
+  const section = 'border-b border-border px-5 py-6 md:px-8'
+  const row = 'press press-flat flex min-h-[60px] w-full items-center gap-4 px-5 py-3 text-left md:px-8'
 
   return (
-    <div className="mx-auto max-w-xl space-y-6 p-4 pb-28 sm:p-6 sm:pb-28">
-      <div>
-        <h1 className="t-h1 text-text-primary">Subscription</h1>
-        <p className="t-body text-text-secondary">{session?.org_name}</p>
-      </div>
-
-      {confirming && (
-        <div className="card flex items-center gap-3">
-          <Spinner size="sm" />
-          <p className="t-body text-text-primary">Confirming your payment...</p>
-        </div>
-      )}
-
-      {view && sub ? (
-        <div className="card">
-          <div className="flex items-start gap-3">
-            <Icon size={22} className={`mt-0.5 shrink-0 ${TONE_COLOR[view.tone]}`} />
-            <div className="min-w-0">
-              <h2 className="t-h2 text-text-primary">{view.title}</h2>
-              <p className="t-body mt-1 text-text-secondary">{view.detail}</p>
-            </div>
+    <div className="min-h-full bg-white">
+      <div className="mx-auto max-w-2xl">
+        {/* Where things stand, and the one thing to do about it */}
+        <section className={`${TONE_BAND[view.tone]} px-5 pb-7 pt-6 md:px-8`}>
+          <p className="t-small text-text-secondary">{session?.org_name}</p>
+          <div className="mt-3 flex items-start gap-3">
+            <Icon size={26} className={`mt-1 shrink-0 ${TONE_COLOR[view.tone]}`} />
+            <h2 className="text-[26px] font-semibold leading-tight tracking-tight text-text-primary">{view.title}</h2>
           </div>
+          <p className="t-body mt-2 text-text-secondary md:pl-[38px]">{view.detail}</p>
 
-          <p className="t-small mt-4 text-text-muted">
-            Plan: Chopdesk Monthly, {PRICE_LABEL} per month, up to {sub.maxPeople} people.
-          </p>
-
-          <div className="mt-4 space-y-2">
-            {view.subscribeLabel && (
-              <button onClick={onSubscribe} disabled={busy !== null} className="btn-primary w-full">
-                <CreditCard size={18} /> {busy === 'subscribe' ? 'Opening payment...' : view.subscribeLabel}
+          {view.subscribeLabel && (
+            <div className="mt-6 md:pl-[38px]">
+              <button onClick={checkout.start} disabled={working} className="btn-primary h-14 w-full text-[15px] md:w-auto md:px-10">
+                <CreditCard size={18} />
+                {checkout.stage === 'starting' ? 'Opening payment...' : `${view.subscribeLabel} for ${PRICE_LABEL} a month`}
               </button>
-            )}
-            {view.card && (
-              <button onClick={onCard} disabled={busy !== null} className="btn-secondary w-full">
-                <CreditCard size={18} /> {busy === 'card' ? 'Opening...' : 'Update card'}
-              </button>
-            )}
-            {view.subscribeLabel && (
-              <button
-                onClick={() => window.open(subscribeLink(session?.org_name ?? ''), '_blank', 'noopener,noreferrer')}
-                className="t-label flex h-11 min-h-0 w-full items-center justify-center gap-1.5 text-text-muted"
-              >
-                <MessageCircle size={16} /> Prefer bank transfer? Chat with us
-              </button>
-            )}
-            {view.cancel && !confirmCancel && (
-              <button
-                onClick={() => setConfirmCancel(true)}
-                disabled={busy !== null}
-                className="t-label flex h-11 min-h-0 w-full items-center justify-center text-danger"
-              >
-                Cancel subscription
-              </button>
-            )}
-          </div>
-
-          {confirmCancel && (
-            <div className="mt-3 rounded-lg bg-bg-subtle p-4">
-              <p className="t-body font-medium text-text-primary">Cancel the monthly subscription?</p>
-              <p className="t-small mt-1 text-text-secondary">
-                You keep full access until {paidDate}. After that, orders pause until you subscribe again. Your reports
-                and records stay safe.
-              </p>
-              <div className="mt-3 flex gap-2">
-                <button onClick={onCancel} disabled={busy !== null} className="btn-secondary flex-1 text-danger">
-                  {busy === 'cancel' ? 'Cancelling...' : 'Yes, cancel'}
-                </button>
-                <button
-                  onClick={() => setConfirmCancel(false)}
-                  disabled={busy !== null}
-                  className="btn-primary flex-1"
-                >
-                  Keep it
-                </button>
-              </div>
+              <p className="t-small mt-2 text-text-secondary">Secure card payment by Paystack. Cancel any time.</p>
             </div>
           )}
 
-          {message && <p className="t-small mt-3 text-text-secondary">{message}</p>}
-        </div>
-      ) : (
-        <div className="card">
-          <p className="t-body text-text-secondary">
-            {message || 'Could not load your subscription. Check your internet and try again.'}
-          </p>
-          <button onClick={onRefresh} disabled={busy !== null} className="btn-secondary mt-3 w-full">
-            <RefreshCw size={18} className={busy === 'refresh' ? 'animate-spin' : ''} /> Try again
-          </button>
-        </div>
-      )}
+          {view.cardPrimary && (
+            <div className="mt-6 md:pl-[38px]">
+              <button onClick={onCard} disabled={working} className="btn-primary h-14 w-full text-[15px] md:w-auto md:px-10">
+                <CreditCard size={18} /> {busy === 'card' ? 'Opening...' : 'Update my card'}
+              </button>
+            </div>
+          )}
 
-      {view && (
-        <section>
-          <p className="t-label mb-3 text-text-secondary">Payments</p>
+          {(checkout.error || message) && <p className="t-body mt-3 text-danger md:pl-[38px]">{checkout.error || message}</p>}
+        </section>
+
+        {/* What they are paying for */}
+        {!sub.isFounding && (
+          <section className={section}>
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="t-h3 text-text-primary">Chopdesk Monthly</h3>
+              <p className="t-h3 text-text-primary">
+                {PRICE_LABEL} <span className="t-body font-normal text-text-secondary">a month</span>
+              </p>
+            </div>
+            <ul className="mt-4 space-y-3">
+              {planFeatures(sub.maxPeople).map((f) => (
+                <li key={f} className="flex items-center gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary">
+                    <Check size={14} strokeWidth={3} />
+                  </span>
+                  <span className="t-body text-text-primary">{f}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Card and cancel */}
+        {((view.card && !view.cardPrimary) || view.cancel) && (
+          <section className="divide-y divide-border border-b border-border">
+            {view.card && !view.cardPrimary && (
+              <button onClick={onCard} disabled={working} className={row}>
+                <CreditCard size={20} className="shrink-0 text-text-secondary" />
+                <span className="min-w-0 flex-1">
+                  <span className="t-body block font-medium text-text-primary">{busy === 'card' ? 'Opening...' : 'Update card'}</span>
+                  <span className="t-small block text-text-secondary">Change the card we charge each month</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-text-muted" />
+              </button>
+            )}
+            {view.cancel && (
+              <button onClick={() => setConfirmCancel(true)} disabled={working} className={row}>
+                <span className="min-w-0 flex-1 pl-9">
+                  <span className="t-body block font-medium text-danger">Cancel subscription</span>
+                  <span className="t-small block text-text-secondary">You keep access until {paidDate}</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-text-muted" />
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* Receipts */}
+        <section className="pt-6">
+          <h3 className="t-h3 px-5 text-text-primary md:px-8">Payments</h3>
           {payments.length === 0 ? (
-            <p className="t-body text-text-muted">No payments yet.</p>
+            <p className="t-body px-5 py-4 text-text-secondary md:px-8">
+              No payments yet. Your receipts will show here after your first payment.
+            </p>
           ) : (
-            <div className="space-y-2">
+            <ul className="mt-2 divide-y divide-border border-y border-border">
               {payments.map((p) => (
-                <div key={p.reference} className="card flex items-center justify-between gap-3">
+                <li key={p.reference} className="flex items-center justify-between gap-3 px-5 py-4 md:px-8">
                   <div className="min-w-0">
                     <p className="t-body font-medium text-text-primary">{formatMoney(p)}</p>
-                    <p className="t-small text-text-muted">{formatDate(p.paidAt)}</p>
+                    <p className="t-small text-text-secondary">{formatDate(p.paidAt)}</p>
                   </div>
-                  <span className="t-small text-success">Paid</span>
-                </div>
+                  <span className="t-label rounded-full bg-success/10 px-3 py-1.5 text-success">Paid</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
-      )}
 
-      {view && (
-        <button
-          onClick={onRefresh}
-          disabled={busy !== null}
-          className="t-label flex h-11 min-h-0 w-full items-center justify-center gap-1.5 text-text-muted"
-        >
-          <RefreshCw size={16} className={busy === 'refresh' ? 'animate-spin' : ''} /> Refresh
-        </button>
+        {/* Help */}
+        <section className="flex flex-wrap items-center gap-x-6 px-5 pb-6 pt-4 md:px-8">
+          <button onClick={openHelp} className="t-label flex h-11 items-center gap-2 text-text-secondary">
+            <MessageCircle size={16} /> Questions about payment? Chat with us
+          </button>
+          <button onClick={onRefresh} disabled={busy !== null} className="t-label flex h-11 items-center gap-2 text-text-secondary">
+            <RefreshCw size={16} className={busy === 'refresh' ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </section>
+      </div>
+
+      {confirmCancel && (
+        <ConfirmSheet
+          title="Cancel your subscription?"
+          body={`You keep full access until ${paidDate}. After that, orders pause until you subscribe again. Your reports and records stay safe.`}
+          yes="Yes, cancel it"
+          no="Keep my subscription"
+          busy={busy === 'cancel'}
+          onYes={onCancel}
+          onNo={() => (busy ? undefined : setConfirmCancel(false))}
+        />
       )}
     </div>
   )
