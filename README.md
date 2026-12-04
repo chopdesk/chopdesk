@@ -1,51 +1,108 @@
-﻿# Chopdesk
+# Chopdesk
 
-Restaurant management for food businesses: shifts, live stock, fast order taking, expenses and WhatsApp-ready shift reports, with a voice assistant. Multi-tenant: every business only ever sees its own data.
+Chopdesk is a multi-tenant restaurant operations application for food businesses. It currently supports staff and owner accounts, business onboarding, menu management, shifts, opening and live stock, order taking, cash/transfer/split payments, expenses, shift reports, voice-assisted ordering and stock counts, subscription billing, and an installable Progressive Web App (PWA).
 
-Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 and Supabase (Postgres, Auth, Realtime). Installable as a PWA.
+The first real operating business is Uptimyzas Kitchen. Its data is stored in the same Supabase project currently used by the live application. Treat that database as production data, regardless of the project name.
 
-## Quick start
+## Current technology
 
-1. Install Node.js 20 or newer.
-2. Install packages:
+- Next.js 16 App Router, configured as a static export
+- React 19 and TypeScript
+- Tailwind CSS v4
+- Supabase: PostgreSQL, Auth, Row Level Security (RLS), Realtime and Edge Functions
+- Paystack for subscription payments
+- Browser speech recognition and speech synthesis for voice features
+- Vercel hosting
 
-       npm install
+The browser uses the Supabase anon/publishable key. PostgreSQL RLS, database functions and Supabase Edge Functions enforce the important permissions and business rules. Do not treat hidden UI controls or cached browser roles as security boundaries.
 
-3. Copy `.env.example` to `.env.local` and fill in your Supabase project values (Supabase dashboard > Project Settings > API):
+## Start locally
 
-       Copy-Item .env.example .env.local
+Requirements: Node.js 20 or newer and npm.
 
-4. Apply the database migrations in `supabase/migrations` in order (0001 to 0010) in the Supabase SQL editor.
-5. Run the app:
+1. Install dependencies:
 
-       npm run dev
+   ```powershell
+   npm install
+   ```
 
-Open http://localhost:3000.
+2. Copy the example environment file:
+
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+
+3. Add the Supabase project URL and anon key to `.env.local`. Get these from the correct Supabase project's API settings. Never paste secrets into source files or commit `.env.local`.
+
+4. Install the database schema by applying migrations `0001` through `0020` in numerical order, but read the deployment notes first. Some migrations intentionally revoke permissions used by older app versions and must only be applied after the matching app version is live.
+
+5. Start the development server:
+
+   ```powershell
+   npm run dev
+   ```
+
+6. Open `http://localhost:3000`.
+
+Do not point local experiments at the live kitchen business. Use a separate test login and a throwaway business such as `Test Kitchen`.
 
 ## Commands
 
-| Command | What it does |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | Start the development server |
-| `npm run build` | Production build (needs the Supabase variables set) |
-| `npm run start` | Run the production build |
-| `npm run lint` | Check the code with ESLint |
-| `node scripts/generate-icons.mjs` | Rebuild the PNG icons from `public/icon.svg` |
+| `npm run dev` | Start the local development server |
+| `npm run build` | Build the static production output |
+| `npm run start` | Serve the production build locally |
+| `npm run lint` | Run ESLint |
+| `npx tsc --noEmit` | Check TypeScript without generating files |
+| `node scripts/generate-icons.mjs` | Regenerate PNG icons from `public/icon.svg` |
 
-## Project layout
+There is currently no automated test script in `package.json`. Do not describe a change as tested merely because it was reviewed.
 
-| Folder | Contents |
+## Repository map
+
+| Path | Purpose |
 |---|---|
-| `app/` | Pages and layouts (landing, auth, dashboard) |
-| `components/` | Shared UI, brand pieces, voice assistant components |
-| `lib/` | Auth, shifts, reports, toasts, branding, and `lib/voice/` (the voice engine) |
-| `supabase/migrations/` | All database changes, applied in order |
-| `scripts/` | Icon generator and the Uptimyzas Kitchen migration tools |
-| `docs/` | Architecture, database, voice, deployment notes and decision records |
+| `app/` | Landing, authentication and dashboard routes |
+| `app/dashboard/` | Operational screens: orders, payment, shifts, stock, expenses, menu, team, reports and billing |
+| `components/` | Shared UI, voice controls, billing screens, PWA and connection components |
+| `components/brand/` | Shared brand and authentication presentation components |
+| `lib/` | Supabase client, authentication, shift helpers, billing, reports, branding and voice engine |
+| `lib/voice/` | Speech recognition, parsing, ranking, learning, feedback and speech output |
+| `supabase/migrations/` | Ordered PostgreSQL schema, policies, functions and triggers |
+| `supabase/functions/` | Paystack checkout, subscription management and webhook Edge Functions |
+| `scripts/` | Icon generation and legacy data migration utilities |
+| `docs/` | Architecture, database, deployment, voice, decisions and engineering handover |
+| `AGENTS.md`, `CLAUDE.md` | Instructions for AI coding agents |
 
-## Important notes
+## Documentation reading order
 
-- Branding (name, colours, icon) is defined once in `lib/brand.ts` and `app/globals.css`. Do not hard-code colours in pages.
-- The database enforces the rules. Orders are created only through `place_order()` and shifts are closed only through `close_shift()`.
-- This project uses a recent Next.js with breaking changes. Read the guides in `node_modules/next/dist/docs/` before writing framework code (see `AGENTS.md`).
-- Never commit `.env.local` or any key. Only `.env.example` is committed.
+A new developer or AI coding agent should read these files in order:
+
+1. `CLAUDE.md` and `AGENTS.md`
+2. `docs/HANDOVER.md`
+3. `docs/engineering-review.md`
+4. `docs/architecture.md`
+5. `docs/database.md`
+6. `docs/deployment.md`
+7. `docs/voice.md`
+
+## Important safety rules
+
+- Do not run destructive SQL against the current Supabase project without explicit approval and a verified backup. It contains real business data.
+- Do not test sales, stock changes, shift opening/closing or billing against Uptimyzas Kitchen. Use the dedicated test business.
+- Never commit `.env.local`, service-role keys, Paystack secret keys, access tokens or customer data.
+- `SUPABASE_SERVICE_ROLE_KEY` and `PAYSTACK_SECRET_KEY` are server-side secrets. They must never use a `NEXT_PUBLIC_` prefix or be imported into browser code.
+- Do not bypass database functions by writing directly to protected tables.
+- Read the migration header before applying any migration. App and database rollout order matters.
+- Read the matching Next.js guide in `node_modules/next/dist/docs/` before changing framework APIs. This project uses a recent Next.js release.
+- Do not perform a broad rewrite. The current architecture has useful foundations and should be improved incrementally.
+
+## Current limitations
+
+- The app is a static export. Authentication/session state is managed in the browser; there is no Next.js server session, proxy, route handler or server action in the current application.
+- The PWA caches selected same-origin GET responses, but order taking and stock changes are not offline-capable.
+- The voice features depend on browser speech APIs and are most reliable in Chrome on Android. Browser speech recognition may send audio to Google's speech service.
+- The database project currently used for live operations is also the project named `chopdesk-dev`. A separate, isolated staging and production setup is still needed before wider commercial rollout.
+
+See `docs/engineering-review.md` for the detailed findings and recommended order of work.

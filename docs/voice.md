@@ -1,53 +1,50 @@
-﻿# Voice assistant
+# Voice assistant
 
-Staff can speak to the app instead of typing. This page explains how it works and what is finished.
+Last reviewed: 4 December 2026.
 
-## Status
+Chopdesk includes voice input for orders and stock counts, plus business-specific phrase teaching and learning. Voice is an assistant to staff, not an authority for completing financial or shift actions.
 
-| Piece | State |
-|---|---|
-| Practice and teaching page (`/dashboard/voice`) | Working |
-| Orders mic (`components/VoiceOrderMic.tsx`) | Working, mounted on the Orders page |
-| Count mic for opening stock and closing count (`components/VoiceCountMic.tsx`) | Written, NOT mounted on `shift/page.tsx` or `shift/close/page.tsx` yet |
-| Wake word "Hey Chopdesk" (`lib/voice/wake.ts`, `useWakeRecognizer.ts`) | Written, not used anywhere |
-| Replaying saved sentences to measure accuracy | Not built (the data is being collected) |
+## Current status
 
-## How a spoken order becomes a cart
+| Feature | Code | Current integration |
+|---|---|---|
+| Voice practice and phrase teaching | `app/dashboard/voice/page.tsx` and `lib/voice/*` | Available at `/dashboard/voice` |
+| Voice order input | `components/VoiceOrderMic.tsx` | Mounted on `/dashboard/orders` |
+| Voice stock count | `components/VoiceCountMic.tsx` | Mounted on start-shift and close-shift screens |
+| Wake phrase detection | `lib/voice/wake.ts`, `lib/voice/useWakeRecognizer.ts` | Implemented as library code; not currently mounted in the dashboard flow |
+| Saved sentence replay/benchmarking | Voice utterance records exist | Replay/accuracy evaluation workflow is not implemented |
 
-1. `lib/voice/useRecognizer.ts` starts the browser speech recogniser and collects up to 3 alternative transcripts.
-2. `lib/voice/best.ts` (`parseBest`) runs every alternative through the parser and keeps the one the menu understands best.
-3. `lib/voice/parse.ts` (`parseVoiceLines`) turns text such as "jollof rice 300, beans fifty" into item and quantity lines. It handles spoken numbers, look-alike words ("for" heard instead of "four"), several items in one sentence, and the business's taught phrases.
-4. Words that match no item are ranked by sound (`lib/voice/sound.ts`) and shown as "did you mean" choices. They are never added on their own.
-5. The Orders page adds the lines to the cart (it never replaces the cart) and respects stock. The assistant reads back what it added and asks "Proceed to payment?".
+## How voice ordering works
 
-The files `parse`, `sound`, `best`, `wake`, `rank` and `learned` are pure functions with no browser or database code, so they are easy to unit test.
+1. `lib/voice/useRecognizer.ts` starts the browser speech recognizer and collects recognition alternatives.
+2. `lib/voice/best.ts` (`parseBest`) evaluates alternatives and prefers the transcript that best matches the menu.
+3. `lib/voice/parse.ts` (`parseVoiceLines`) converts speech into menu item and quantity candidates. It handles spoken numbers, common recognition substitutions and multiple items in one utterance.
+4. Business-taught phrases are considered during parsing.
+5. `lib/voice/sound.ts` and `lib/voice/rank.ts` help rank uncertain matches. Unmatched terms are shown as suggestions; they should not silently become order lines.
+6. The Orders screen adds accepted lines to the existing cart, checks stock and reads back the result. Staff still review the cart and explicitly proceed to payment.
+7. Payment and stock deduction happen through the normal `place_order()` database function. Voice does not confirm that money has been received.
 
-## How it learns, per business
+## Voice count
 
-- **Taught phrases** (`voice_phrases`): staff tap an item to say "these words mean this item". Written only through `teach_voice_phrase()`. Limit 500 per business. Only the owner can delete.
-- **Evidence** (`voice_learning`): when an order is PAID, each voice-added item is recorded as `confirmed` (left alone) or `corrected` (staff chose the item themselves) through `record_voice_feedback()`. Limit 2000 rows per business. If the cart is cleared instead, the marks are thrown away.
-- **Promotion** (`lib/voice/learned.ts`): a phrase becomes a normal taught phrase after at least 2 backings, at least one of them a correction, and clearly ahead of any other item for the same words (at least twice as many). Hand-taught phrases always win.
-- **Ranking** (`lib/voice/rank.ts`): close calls are settled by what the business sells most (last 200 orders) and by past corrections. The boosts are small.
-- **Sentence log** (`voice_utterances`): text only, never audio. Owner-readable. Meant for replay testing later.
+`VoiceCountMic` is used on both the opening stock and closing count screens. It helps enter values staff speak or type. The blind-count design must be preserved: the count interface must not reveal expected stock values while staff are entering a closing count.
 
-Between speaking and payment, the marks live in `localStorage` under `voice_marks` (`lib/voice/feedback.ts`).
+## Business-specific learning
 
-## Settings stored on the phone
+- `voice_phrases` stores phrases explicitly taught by a staff member for a menu item.
+- `voice_learning` stores confirmation/correction evidence for voice-added lines.
+- `voice_utterances` stores text-only utterance records for later evaluation. It does not store audio.
+- Pending feedback is held in browser localStorage under `voice_marks` until the order is paid.
+- The learning/promotion and ranking logic is implemented in `lib/voice/learned.ts` and `lib/voice/rank.ts`. Preserve the rule that explicit teaching takes priority over inferred learning.
 
-| Key | Meaning |
-|---|---|
-| `voice_reply` | `0` means spoken replies are off (default is on) |
-| `voice_meter` | Loudness meter. Turn on with `?meter=1` in the URL, off with `?meter=0` |
-| `voice_marks` | Pending learning evidence for the current cart |
+## Browser and privacy limitations
 
-## Limits to know
+- Speech recognition depends on browser support and is most reliable in Chrome on Android. Do not promise identical support across browsers or devices.
+- Browser speech recognition may send audio to the browser vendor's speech service. The product privacy notice must explain this before wider customer rollout.
+- Chopdesk's voice database tables store text/feedback records, not raw audio recordings.
+- Voice must never independently open or close a shift, mark a payment as received, or bypass the order confirmation process.
 
-- Needs Chrome on Android. The browser speech API is not reliable elsewhere.
-- In Chrome the audio is processed by Google's speech service. The privacy policy must say so. Chopdesk itself stores text only.
-- Voice never starts or closes a shift and never confirms payment by itself.
-- The count mic keeps counts blind: it only receives what staff say or type, never the expected stock.
+## Maintenance notes
 
-## Known issues
+The parsing, sound matching, ranking and learned-phrase modules are good candidates for isolated unit tests because much of this logic can be tested without a browser or database. Add tests for Nigerian menu names, spoken numbers, ambiguous item names, repeated items, empty recognition, and correction/confirmation behavior before changing the parser or learning thresholds.
 
-- `VoiceOrderMic.tsx` (lines 83 and 302) and `VoiceCountMic.tsx` (lines 108 and 110) have 4 ESLint errors (`react-hooks/refs` and `react-hooks/purity`).
-- The count mic and wake word are unmounted (see Status).
+Run `npm run lint` and `npx tsc --noEmit` before shipping voice changes. The previous handover's claim about exact ESLint error counts and line numbers is stale and must not be treated as current without running the tools.

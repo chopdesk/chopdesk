@@ -1,81 +1,133 @@
-﻿# Database
+# Database
 
-Postgres on Supabase. Every change lives in `supabase/migrations`, applied in order. Never edit the database by hand without also adding a migration file.
+PostgreSQL on Supabase. The migration files are the schema source of truth. Apply them in numerical order to a verified project, and keep every database change in a new migration. Do not make undocumented manual changes in the SQL editor.
 
-## Migrations
+Last reviewed: 4 December 2026. This guide describes the repository migrations `0001` through `0020`.
 
-| File | What it adds |
-|---|---|
-| 0001_tenancy_core | organizations, locations, profiles, memberships, access helper functions, profile-on-signup trigger |
-| 0002_operations | menu_items, shifts, shift_assignments, shift_stock, shift_close, orders, expenses, settings, increment/decrement_stock, Realtime on shift_stock |
-| 0003_onboarding | invites, create_organization, create_invite, accept_invite, get_invite_info, last-owner protection |
-| 0004_atomic_checkout | place_order (price, stock and order in one transaction) |
-| 0005_lock_direct_order_inserts | orders can only be created through place_order |
-| 0006_owner_reset_password | owner_reset_staff_password |
-| 0007_close_shift | close_shift (count required for every involved item) |
-| 0008_lock_direct_close | shifts can only be closed through close_shift |
-| 0009_voice_phrases | voice_phrases, teach_voice_phrase |
-| 0010_voice_learning | voice_utterances, voice_learning, log/finish/record functions |
+## 1. Migration index
 
-Confirm 0009 and 0010 are applied to each Supabase project before relying on voice.
-
-## Tables
-
-### Tenancy
-- `organizations`: name, unique slug, status (active or suspended), plan, brand_color, logo_url.
-- `locations`: belongs to an organization. One default location per business (unique index).
-- `profiles`: one per auth user (first_name, surname, phone). Created automatically on signup.
-- `memberships`: user in organization, role (owner or staff), status (active or removed). Unique per user and business.
-- `invites`: single-use token, expires after 7 days, records who used it.
-
-### Operations
-- `menu_items`: name, category, price, unit, available.
-- `shifts`: opened_by, closed_by, opened_at, closed_at. Only one open shift per location (partial unique index). Closed shifts are frozen.
-- `shift_assignments`: who joined which shift.
-- `shift_stock`: per shift and item. `opening_qty`, `added_qty`, `quantity` (the expected remaining). Sold = opening + added - quantity. `item_id` has no foreign key, so a deleted menu item still keeps its stock history.
-- `shift_close`: counted result per item with variance (counted minus expected). Written only by close_shift.
-- `orders`: `items_json` holds lines as item_id, name, qty, unit_price, subtotal (the price actually charged). Also payment_method, cash_amount, transfer_amount, change_given.
-- `expenses`: description, amount, payment_method (cash or transfer), tied to a shift.
-- `settings`: key and value per business. Currently stock_threshold_high (30) and stock_threshold_low (10). No screen edits them yet.
-
-### Voice
-- `voice_phrases`, `voice_learning`, `voice_utterances`. See `docs/voice.md`.
-
-## Functions the app calls
-
-| Function | Who can call | What it guarantees |
+| Migration | Main changes | Rollout note |
 |---|---|---|
-| create_organization(name) | signed in | Creates business, Main location, owner membership, default thresholds |
-| create_invite(org) | owner | Returns a single-use token |
-| get_invite_info(token) | anyone | Business name for a valid unused invite, else nothing |
-| accept_invite(token) | signed in | Joins as staff, marks invite used |
-| place_order(...) | member | Prices from the menu, locks and checks stock, deducts, saves order. Same order id returns the saved order. Refuses if the total changed |
-| close_shift(shift, counts) | member | Needs a count for every item with opening or added above 0. Computes variance, freezes the shift |
-| increment_stock / decrement_stock | member | Run with the caller's permissions |
-| owner_reset_staff_password(...) | owner | Staff only, one-business users only, minimum 8 characters, ends their sessions |
-| teach_voice_phrase, record_voice_feedback, log_voice_utterance, finish_voice_utterance | member | Business always taken from the login or the menu item |
+| `0001_tenancy_core.sql` | Organizations, locations, profiles, memberships, RLS helpers, signup profile trigger and base policies/grants | Foundation |
+| `0002_operations.sql` | Menu, shifts, assignments, shift stock, shift close, orders, expenses, settings, stock functions and initial policies/grants | Foundation; later migrations revoke selected direct writes |
+| `0003_onboarding.sql` | Invites, create business, create/accept invite, invite lookup and last-owner trigger | Foundation |
+| `0004_atomic_checkout.sql` | `place_order()` performs menu pricing, stock validation/deduction and order insert atomically | Deploy function before locking direct order inserts |
+| `0005_lock_direct_order_inserts.sql` | Revokes direct authenticated order inserts | Apply only after the app version using `place_order()` is live |
+| `0006_owner_reset_password.sql` | Owner-only staff password reset function | Requires server-side/admin implementation inside the function |
+| `0007_close_shift.sql` | `close_shift()` validates blind counts, records variance and closes atomically | Deploy close screen before locking direct close |
+| `0008_lock_direct_close.sql` | Revokes direct authenticated shift close writes | Apply only after the app version using `close_shift()` is live |
+| `0009_voice_phrases.sql` | Business voice phrase table and teaching function | Required for taught voice phrases |
+| `0010_voice_learning.sql` | Voice utterances, feedback evidence and learning functions | Required for voice learning |
+| `0011_open_shift.sql` | Atomic `open_shift()` and hardened `increment_stock()` | Function can be added before app rollout; direct shift insert permissions remain a known gap |
+| `0012_lock_direct_stock_writes.sql` | Revokes direct authenticated inserts/updates on `shift_stock`; removes direct-write policies and disables authenticated `decrement_stock()` | Apply only after app uses `open_shift()` and `increment_stock()` |
+| `0013_expense_delete_own.sql` | Staff may delete only their own expenses; owners may delete any expense while shift is open | Apply only after matching UI behavior is live |
+| `0014_billing_foundation.sql` | Trial/subscription columns, founding-customer flag, member limit and membership-limit trigger | Adds billing foundation; check intended customer limits before applying |
+| `0015_billing_lock.sql` | `org_is_locked()` and triggers blocking new orders/shifts for locked businesses | Changes live business operations; verify billing data before applying |
+| `0016_my_billing.sql` | `my_billing()` returns member-visible billing phase and lock status | Apply before the app version that calls it |
+| `0017_paystack_billing.sql` | Paystack customer/subscription codes and `billing_payments` with unique transaction reference | Apply before deploying dependent Edge Functions |
+| `0018_apply_payment.sql` | Service-role-only `apply_payment()` saves a payment and extends paid-through date atomically | Apply before webhook deployment |
+| `0019_apply_billing_event.sql` | Service-role-only `apply_billing_event()` processes subscription lifecycle events | Apply before webhook deployment |
+| `0020_my_subscription.sql` | Owner-only `my_subscription()` read function | Apply before Subscription screen version that calls it |
 
-Helper functions used by the security rules: is_org_member, is_org_owner, shares_org_with, shift_is_open, protect_last_owner, handle_new_user.
+Migration comments are authoritative for exact rollout sequencing. In particular, do not run migrations `0005`, `0008`, `0012` or `0013` against a live database until the corresponding deployed app version is confirmed.
 
-## Security model
+## 2. Main tables
 
-- Row-level security is on for every table. Members read their business's rows. Owners change the menu, settings, invites and locations.
-- Column-level grants stop owners editing `plan` or `status` on their own organization.
-- Orders: insert only through place_order. Shifts: close only through close_shift.
-- Functions that change data use `security definer` with an empty search_path and check the caller inside.
-- A business always keeps at least one active owner.
+### Tenant and identity tables
 
-## Known gaps (to fix with new migrations)
+- `organizations`: business identity, slug, active/suspended status, plan and branding. Billing migrations add `trial_ends_at`, `subscription_status`, `paid_until`, `is_founding`, `max_people`, Paystack customer/subscription codes.
+- `locations`: belongs to an organization; one default location per organization is enforced by a partial unique index.
+- `profiles`: one row per Supabase Auth user; first name, surname and phone.
+- `memberships`: user-to-organization relationship, owner/staff role and active/removed status. One membership per user and organization.
+- `invites`: single-use staff invitation token, creator, expiry and usage details.
 
-- Staff can still update `shift_stock.added_qty` and `quantity` directly and insert new stock rows while a shift is open. This weakens the blind count. Plan: add `open_shift` and `add_stock` functions and revoke the direct writes, as was done for orders and closing.
-- Starting a shift is three separate writes from the browser, so a failure part way can leave an open shift with missing stock rows.
-- Staff can delete any expense while the shift is open, not just their own.
-- Any signed-in user can create unlimited businesses.
-- Shift reports price items from the current menu, not from the order, so old reports change when prices change.
+### Operations tables
 
-## Adding a migration
+- `menu_items`: organization menu item, category, numeric price, unit and availability.
+- `shifts`: organization/location, opener, closer, opened/closed timestamps. A partial unique index prevents more than one open shift per location.
+- `shift_assignments`: staff members assigned to a shift.
+- `shift_stock`: shift-specific stock snapshot and running quantity. `opening_qty` is the opening count, `added_qty` is stock added during the shift, and `quantity` is expected remaining stock. Sold quantity is `opening_qty + added_qty - quantity`.
+- `shift_close`: blind count results and variance at shift close.
+- `orders`: order/shift/staff, line snapshots in `items_json`, subtotal/total, payment method, cash, transfer and change.
+- `expenses`: shift expense, amount, payment method and staff member who recorded it.
+- `settings`: key/value settings scoped to an organization. Current defaults include `stock_threshold_high` and `stock_threshold_low`.
 
-1. Create the next numbered file, for example `0011_open_shift.sql`.
-2. Test it on the staging project first.
-3. Run it in the Supabase SQL editor, then commit the file.
-4. If a migration must run only after a new app version is live (like 0005 and 0008), say so in a comment at the top of the file.
+`shift_stock.item_id` intentionally has no menu foreign key so historical stock rows can remain even if a menu item is deleted. `orders.items_json` stores the item name and charged unit price at sale time so historical receipts/reports can preserve the transaction snapshot.
+
+### Voice tables
+
+- `voice_phrases`: phrases explicitly taught by staff for a menu item.
+- `voice_learning`: confirmed/corrected recognition evidence used to promote useful phrases.
+- `voice_utterances`: text-only voice utterance records for future evaluation. Audio is not stored by this table.
+
+### Billing table
+
+- `billing_payments`: one record per Paystack payment reference, associated with an organization, amount in kobo, currency and paid timestamp. `reference` is unique to prevent a duplicate webhook from extending the subscription twice. Owners can read their own business payment records; service role writes them.
+
+## 3. Important functions
+
+| Function | Intended caller | Responsibility |
+|---|---|---|
+| `is_org_member(org)` | RLS and database functions | Checks the caller has an active membership in the organization |
+| `is_org_owner(org)` | RLS and database functions | Checks the caller is an active owner |
+| `shares_org_with(user)` | Profile RLS | Allows profile visibility for teammates in a shared organization |
+| `create_organization(name, slug)` | Authenticated user | Creates organization, default location, owner membership and default settings |
+| `create_invite(org)` | Owner | Creates a single-use invite token |
+| `get_invite_info(token)` | Public/authenticated | Returns the name for a valid unused invite |
+| `accept_invite(token)` | Authenticated user | Locks and consumes invite; joins as staff |
+| `place_order(...)` | Authenticated member | Validates shift/menu/payment/stock; deducts stock and saves order atomically |
+| `open_shift(location, stock)` | Authenticated member | Creates shift, opening stock rows and opener assignment atomically |
+| `increment_stock(stock_row, quantity)` | Authenticated member | Adds stock to an open shift with server-side validation |
+| `close_shift(shift, counts)` | Authenticated member | Locks shift/stock, validates blind counts, writes variances and closes |
+| `owner_reset_staff_password(...)` | Owner | Resets a staff password subject to function-level checks |
+| `teach_voice_phrase(...)` | Authenticated member | Saves a business-specific taught phrase |
+| `record_voice_feedback(...)` | Authenticated member | Stores recognition confirmation/correction evidence |
+| `log_voice_utterance(...)`, `finish_voice_utterance(...)` | Authenticated member | Records and completes text-only utterance logging |
+| `enforce_member_limit()` | Membership trigger | Enforces the organization's active-person limit |
+| `org_is_locked(org)` | Billing trigger/function | Determines whether the business may start new operations |
+| `my_billing(org)` | Organization member | Returns billing phase, lock state and relevant date fields |
+| `apply_payment(...)` | Service role only | Records unique successful payment and extends paid-through date atomically |
+| `apply_billing_event(...)` | Service role only | Updates subscription codes/status from Paystack lifecycle events |
+| `my_subscription(org)` | Organization owner | Returns owner-facing subscription data without exposing Paystack codes |
+
+All security-definer functions should use a fixed/empty `search_path`, revoke execution from `public`/`anon` where appropriate, grant only intended roles and explicitly validate the caller. Preserve these practices in new functions.
+
+## 4. Security model
+
+- RLS is enabled on the application tables.
+- The browser uses the anon key. It must not have service-role authority.
+- Policies use membership/owner helper functions to scope rows to a business.
+- Sensitive actions are moving behind database functions instead of allowing direct table writes.
+- Billing columns are not intended to be writable by owners or staff. Billing updates happen through service-role-only functions invoked by trusted Edge Functions.
+- The service role bypasses RLS. Keep it inside Supabase Edge Functions or other trusted server-only processes.
+
+Important caveat: `is_org_member()` and `is_org_owner()` currently check membership status but do not also check whether the organization itself is suspended. The browser checks organization status during auth loading, but that is not enough to enforce suspension against direct API requests. See `docs/engineering-review.md`.
+
+## 5. Migration and deployment procedure
+
+1. Confirm the exact Supabase project and environment before opening SQL Editor.
+2. Confirm a current backup exists and that the target is not the live kitchen database unless the change is approved for production.
+3. Read the entire migration, including its rollout comments.
+4. Apply it to an isolated staging project first.
+5. Test the matching application version against that schema.
+6. Apply to production only after the app/database ordering is confirmed.
+7. Commit the migration file and update this document in the same change.
+
+Never paste SQL into the PowerShell terminal. SQL belongs in the Supabase SQL Editor or a deliberately configured migration runner.
+
+## 6. Known database integrity/security work
+
+The authoritative prioritized list is in `docs/engineering-review.md`. The highest-priority items are:
+
+1. Make `place_order()` and `close_shift()` lock the shift row first, in the same order, before checking or changing shift stock.
+2. Bind order idempotency to the complete checkout identity and request, not just item IDs/quantities and staff ID.
+3. Revoke direct shift inserts now that `open_shift()` is the intended path, after confirming no deployed client still needs the old path.
+4. Include organization suspension in database authorization checks.
+5. Make last-owner protection safe under concurrent membership changes.
+6. Verify Paystack transactions and enforce exact expected amount, currency, plan and business/customer association before applying a payment.
+7. Decide and enforce a per-user business-creation limit.
+8. Review stock percentage calculations so top-ups are included in the comparison baseline.
+
+## 7. Adding a new migration
+
+Use the next four-digit number after `0020`. Do not edit a migration that has already been applied to any shared database. Add a header comment explaining whether it is safe before the new app deploy or must wait until after it. Include rollback/forward-recovery notes for destructive or permission-changing work, and update the migration index above.
