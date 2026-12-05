@@ -11,7 +11,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const PLAN_CODE = 'PLN_a6kobbj37f8d826'
-const AMOUNT_KOBO = 1_000_000 // NGN 10,000. The plan sets the real amount; this must match.
+const STANDARD_AMOUNT_KOBO = 1_000_000 // NGN 10,000. A business on any other price must have its own paystack_plan_code.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   })
   const { data: org, error: orgError } = await admin
     .from('organizations')
-    .select('is_founding, subscription_status, paystack_subscription_code')
+    .select('is_founding, subscription_status, paystack_subscription_code, plan_amount_kobo, paystack_plan_code')
     .eq('id', orgId)
     .maybeSingle()
   if (orgError || !org) {
@@ -95,6 +95,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       { error: 'This business already has a monthly subscription. Contact support if the card needs changing.' },
       409,
     )
+  }
+
+  // 3b. A business on a non-standard price must have its own Paystack plan.
+  const amountKobo = Number(org.plan_amount_kobo)
+  const planCode = (org.paystack_plan_code as string | null) ?? PLAN_CODE
+  if (!Number.isInteger(amountKobo) || (!org.paystack_plan_code && amountKobo !== STANDARD_AMOUNT_KOBO)) {
+    console.error('create-checkout: price and plan do not match for', orgId)
+    return json({ error: 'This business needs its plan set up. Please contact support.' }, 500)
   }
 
   // 4. Optional: where Paystack sends the owner back to after paying.
@@ -129,9 +137,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       },
       body: JSON.stringify({
         email,
-        amount: AMOUNT_KOBO,
+        amount: amountKobo,
         currency: 'NGN',
-        plan: PLAN_CODE,
+        plan: planCode,
         callback_url: callbackUrl,
         metadata: { org_id: orgId, cancel_action: cancelUrl },
       }),

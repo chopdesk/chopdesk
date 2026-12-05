@@ -34,7 +34,7 @@ Requirements: Node.js 20 or newer and npm.
 
 3. Add the Supabase project URL and anon key to `.env.local`. Get these from the correct Supabase project's API settings. Never paste secrets into source files or commit `.env.local`.
 
-4. Install the database schema by applying migrations `0001` through `0020` in numerical order, but read the deployment notes first. Some migrations intentionally revoke permissions used by older app versions and must only be applied after the matching app version is live.
+4. Install the database schema by applying migrations `0001` through `0023` in numerical order, but read the deployment notes first. Some migrations intentionally revoke permissions used by older app versions and must only be applied after the matching app version is live.
 
 5. Start the development server:
 

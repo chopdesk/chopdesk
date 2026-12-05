@@ -61,7 +61,7 @@ Do not use old documentation statements that say the count microphone is not mou
 
 ## 5. Database state and migration rules
 
-The repository contains migrations `0001` through `0020`. See `docs/database.md` for the complete index.
+The repository contains migrations `0001` through `0023`. See `docs/database.md` for the complete index.
 
 Important rollout-sensitive migrations:
 

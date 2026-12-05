@@ -1,13 +1,18 @@
-﻿// paystack-webhook (billing step 3)
+﻿// deno-lint-ignore-file no-explicit-any
+// paystack-webhook (billing step 3, hardened)
 // Receives events from Paystack. Runs on Deno inside Supabase, not in the Next.js app.
 //
 // Events handled:
-//   charge.success             apply_payment (saves the payment, extends paid_until)
+//   charge.success             asks Paystack to verify the payment, then apply_payment
 //   subscription.create        apply_billing_event (stores the Paystack codes)
 //   invoice.payment_failed     apply_billing_event (active becomes past_due)
 //   subscription.disable       apply_billing_event (becomes canceled)
 //   subscription.not_renew     apply_billing_event (becomes canceled)
 // Every other event is accepted and ignored.
+//
+// A payment is only trusted after we ask Paystack about it ourselves (transaction verify).
+// The exact amount is then checked inside the database: apply_payment compares it
+// with the business's plan_amount_kobo.
 //
 // Needs the secret PAYSTACK_SECRET_KEY (typed by Judah with `supabase secrets set`).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are given to the function by Supabase itself.
@@ -15,9 +20,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 type Db = ReturnType<typeof createClient>
-
-// A real subscription payment is NGN 10,000 = 1,000,000 kobo. Anything smaller is ignored.
-const MIN_AMOUNT_KOBO = 1_000_000
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -60,35 +62,78 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-function metaOrgId(d: Record<string, any>): string | null { // deno-lint-ignore no-explicit-any
+function metaOrgId(d: Record<string, any>): string | null {
   const m = d?.metadata?.org_id
   return typeof m === 'string' && UUID_RE.test(m) ? m : null
 }
 
-function customerCodeOf(d: Record<string, any>): string | null { // deno-lint-ignore no-explicit-any
+function customerCodeOf(d: Record<string, any>): string | null {
   const c = d?.customer?.customer_code
   return typeof c === 'string' && c ? c : null
 }
 
-async function handleCharge(db: Db, d: Record<string, any>): Promise<Response> { // deno-lint-ignore no-explicit-any
-  const reference = typeof d.reference === 'string' ? d.reference : ''
-  const amount = Number(d.amount)
-  const currency = typeof d.currency === 'string' ? d.currency : ''
-  const customerCode = customerCodeOf(d)
+type Verified =
+  | { kind: 'ok'; tx: Record<string, any> }
+  | { kind: 'rejected'; reason: string }
+  | { kind: 'retry'; reason: string }
 
-  if (
-    d.status !== 'success' ||
-    !reference ||
-    !Number.isInteger(amount) ||
-    currency !== 'NGN' ||
-    amount < MIN_AMOUNT_KOBO
-  ) {
-    console.warn('paystack-webhook: ignored a payment that is not a subscription payment', reference)
-    return json({ ok: true, ignored: 'not a subscription payment' })
+// Ask Paystack about this payment. The event we received is never trusted on its own.
+async function verifyTransaction(secret: string, reference: string): Promise<Verified> {
+  let res: Response
+  try {
+    res = await fetch(
+      'https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference),
+      { headers: { Authorization: `Bearer ${secret}` } },
+    )
+  } catch (e) {
+    return { kind: 'retry', reason: 'could not reach Paystack: ' + String(e) }
+  }
+  if (res.status === 400 || res.status === 404) {
+    return { kind: 'rejected', reason: 'Paystack does not know this reference' }
+  }
+  const body = await res.json().catch(() => null)
+  if (!res.ok || body?.status !== true || !body?.data) {
+    return { kind: 'retry', reason: 'Paystack verify failed with status ' + res.status }
+  }
+  return { kind: 'ok', tx: body.data }
+}
+
+async function handleCharge(db: Db, secret: string, d: Record<string, any>): Promise<Response> {
+  const reference = typeof d.reference === 'string' ? d.reference : ''
+  if (d.status !== 'success' || !reference) {
+    console.warn('paystack-webhook: ignored a charge that is not a success', reference)
+    return json({ ok: true, ignored: 'not a successful payment' })
   }
 
-  // Which business paid? First payment: metadata.org_id. Renewals: the customer code.
-  let orgId = metaOrgId(d)
+  // 1. Ask Paystack. From here on we use ONLY what Paystack tells us, not the event.
+  const check = await verifyTransaction(secret, reference)
+  if (check.kind === 'retry') {
+    // 500 makes Paystack send the event again later.
+    console.error('paystack-webhook: could not verify', reference, check.reason)
+    return json({ error: 'could not verify payment' }, 500)
+  }
+  if (check.kind === 'rejected') {
+    console.error('paystack-webhook: payment rejected', reference, check.reason)
+    return json({ ok: true, ignored: 'payment not verified' })
+  }
+  const tx = check.tx
+
+  const amount = Number(tx.amount)
+  const currency = typeof tx.currency === 'string' ? tx.currency : ''
+  if (
+    tx.status !== 'success' ||
+    tx.reference !== reference ||
+    !Number.isInteger(amount) ||
+    currency !== 'NGN'
+  ) {
+    console.error('paystack-webhook: verified payment failed the basic checks', reference)
+    return json({ ok: true, ignored: 'payment failed checks' })
+  }
+
+  // 2. Which business paid? First payment: metadata.org_id (set by our own create-checkout).
+  //    Renewals: the Paystack customer code.
+  const customerCode = customerCodeOf(tx)
+  let orgId = metaOrgId(tx)
   if (!orgId && customerCode) {
     const { data, error } = await db
       .from('organizations')
@@ -108,6 +153,7 @@ async function handleCharge(db: Db, d: Record<string, any>): Promise<Response> {
     return json({ ok: true, ignored: 'no business matched' })
   }
 
+  // 3. The database checks the exact amount and currency, and saves the payment.
   const { data: result, error } = await db.rpc('apply_payment', {
     p_org: orgId,
     p_reference: reference,
@@ -122,14 +168,20 @@ async function handleCharge(db: Db, d: Record<string, any>): Promise<Response> {
     return json({ error: 'database error' }, 500)
   }
 
-  console.log('paystack-webhook: payment', reference, 'result', result)
+  if (result !== 'applied' && result !== 'duplicate') {
+    // Money arrived but was NOT applied (wrong amount, wrong currency, unknown business).
+    // The reference is in the log so it can be sorted out by hand.
+    console.error('paystack-webhook: payment NOT applied', reference, 'result', result)
+  } else {
+    console.log('paystack-webhook: payment', reference, 'result', result)
+  }
   return json({ ok: true, result })
 }
 
 async function handleBillingEvent(
   db: Db,
   type: string,
-  d: Record<string, any>, // deno-lint-ignore no-explicit-any
+  d: Record<string, any>,
 ): Promise<Response> {
   // The subscription code sits in a different place depending on the event.
   const rawCode = d.subscription_code ?? d.subscription?.subscription_code
@@ -183,7 +235,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: 'bad signature' }, 401)
   }
 
-  // deno-lint-ignore no-explicit-any
   let event: any
   try {
     event = JSON.parse(raw)
@@ -198,7 +249,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  if (type === 'charge.success') return await handleCharge(db, data)
+  if (type === 'charge.success') return await handleCharge(db, secret, data)
   if (BILLING_EVENTS.has(type)) return await handleBillingEvent(db, type, data)
 
   return json({ ok: true, ignored: type || 'unknown' })

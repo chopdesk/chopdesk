@@ -46,7 +46,7 @@ The build expects the Supabase public environment variables to be present. There
 
 ## 4. Database migrations
 
-Migrations are in `supabase/migrations/` and currently run from `0001` to `0020`.
+Migrations are in `supabase/migrations/` and currently run from `0001` to `0023`.
 
 - Apply in numeric order to a new isolated database.
 - Read each migration's header comments.

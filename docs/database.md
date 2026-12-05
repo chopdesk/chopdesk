@@ -2,7 +2,7 @@
 
 PostgreSQL on Supabase. The migration files are the schema source of truth. Apply them in numerical order to a verified project, and keep every database change in a new migration. Do not make undocumented manual changes in the SQL editor.
 
-Last reviewed: 4 December 2026. This guide describes the repository migrations `0001` through `0020`.
+Last reviewed: 5 December 2026. This guide describes the repository migrations `0001` through `0023`.
 
 ## 1. Migration index
 
@@ -28,6 +28,9 @@ Last reviewed: 4 December 2026. This guide describes the repository migrations `
 | `0018_apply_payment.sql` | Service-role-only `apply_payment()` saves a payment and extends paid-through date atomically | Apply before webhook deployment |
 | `0019_apply_billing_event.sql` | Service-role-only `apply_billing_event()` processes subscription lifecycle events | Apply before webhook deployment |
 | `0020_my_subscription.sql` | Owner-only `my_subscription()` read function | Apply before Subscription screen version that calls it |
+| `0021_trial_14_days.sql` | New businesses get a 14-day free trial (default changed from 7 days). Existing businesses keep their dates | Safe at any time |
+| `0022_plan_amount.sql` | Adds `plan_amount_kobo` (expected monthly price, default NGN 10,000) and `paystack_plan_code` to organizations. Owners cannot edit them | Apply before 0023 and before deploying the updated Edge Functions |
+| `0023_apply_payment_exact_amount.sql` | `apply_payment()` now requires NGN and the exact `plan_amount_kobo`, otherwise returns `amount_mismatch` or `currency_mismatch` | Apply after 0022. Deploy the updated paystack-webhook together with it |
 
 Migration comments are authoritative for exact rollout sequencing. In particular, do not run migrations `0005`, `0008`, `0012` or `0013` against a live database until the corresponding deployed app version is confirmed.
 
@@ -130,4 +133,4 @@ The authoritative prioritized list is in `docs/engineering-review.md`. The highe
 
 ## 7. Adding a new migration
 
-Use the next four-digit number after `0020`. Do not edit a migration that has already been applied to any shared database. Add a header comment explaining whether it is safe before the new app deploy or must wait until after it. Include rollback/forward-recovery notes for destructive or permission-changing work, and update the migration index above.
+Use the next four-digit number after `0023`. Do not edit a migration that has already been applied to any shared database. Add a header comment explaining whether it is safe before the new app deploy or must wait until after it. Include rollback/forward-recovery notes for destructive or permission-changing work, and update the migration index above.
