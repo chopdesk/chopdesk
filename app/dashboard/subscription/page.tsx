@@ -287,7 +287,7 @@ export default function SubscriptionPage() {
     const params = new URLSearchParams(window.location.search)
     const reference = params.get('reference') || params.get('trxref') || ''
     const cancelled = params.get('cancelled') === '1'
-    if (reference || cancelled) window.history.replaceState(null, '', '/dashboard/subscription/')
+    const cleanUrl = () => window.history.replaceState(null, '', '/dashboard/subscription/')
 
     let stopped = false
     const isStopped = () => stopped
@@ -300,6 +300,7 @@ export default function SubscriptionPage() {
         if (stopped) return
         setLoading(false)
         if (found) clearCheckoutStarted()
+        cleanUrl()
         setFlow(found ? 'success' : 'delayed')
         return
       }
@@ -308,6 +309,7 @@ export default function SubscriptionPage() {
       setLoading(false)
       if (!rows) setMessage('Could not load. Check your internet and try again.')
       if (cancelled) {
+        cleanUrl()
         clearCheckoutStarted()
         toast('Payment cancelled. You were not charged.', 'info')
       }
