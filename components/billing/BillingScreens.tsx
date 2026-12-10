@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Clock, Lock, RefreshCw } from 'lucide-react'
 import Logo from '@/components/brand/Logo'
-import { PRICE_LABEL, PRICE_PER_DAY_LABEL, formatDate, planFeatures } from '@/lib/billing'
+import { formatDate, planFeatures, priceLabel, pricePerDayLabel } from '@/lib/billing'
 
 // Every step of paying uses one of these full screens, so the owner is never
 // dropped into a half-empty page. They cover the whole app on purpose.
@@ -60,6 +60,7 @@ function CenterScreen({ label, children }: { label: string; children: ReactNode 
 
 type PaywallProps = {
   variant: 'trial_ended' | 'ended'
+  priceKobo?: number | null
   busy: boolean
   error: string
   checking: boolean
@@ -70,7 +71,7 @@ type PaywallProps = {
   onCheck: () => void
 }
 
-export function PaywallScreen({ variant, busy, error, checking, note, onPay, onTransfer, onReports, onCheck }: PaywallProps) {
+export function PaywallScreen({ variant, priceKobo, busy, error, checking, note, onPay, onTransfer, onReports, onCheck }: PaywallProps) {
   const trial = variant === 'trial_ended'
   const link = 't-label flex h-11 items-center px-1 text-text-secondary underline decoration-border-strong underline-offset-4'
 
@@ -96,10 +97,10 @@ export function PaywallScreen({ variant, busy, error, checking, note, onPay, onT
 
           <div className="mt-9 md:mt-0">
             <p className="flex items-baseline gap-2">
-              <span className="text-[56px] font-semibold leading-none tracking-tight md:text-[72px]">{PRICE_LABEL}</span>
+              <span className="text-[56px] font-semibold leading-none tracking-tight md:text-[72px]">{priceLabel(priceKobo)}</span>
               <span className="text-lg text-white/70">a month</span>
             </p>
-            <p className="mt-2 text-[15px] text-accent">That is about {PRICE_PER_DAY_LABEL} a day for your whole kitchen.</p>
+            <p className="mt-2 text-[15px] text-accent">That is about {pricePerDayLabel(priceKobo)} a day for your whole kitchen.</p>
           </div>
         </section>
 
@@ -122,10 +123,10 @@ export function PaywallScreen({ variant, busy, error, checking, note, onPay, onT
           >
             {error && <p className="t-body mb-3 text-danger">{error}</p>}
             <button onClick={onPay} disabled={busy} className="btn-primary h-14 w-full text-[15px]">
-              <Lock size={17} /> {busy ? 'Opening payment...' : `Pay ${PRICE_LABEL} securely`}
+              <Lock size={17} /> {busy ? 'Opening payment...' : `Pay ${priceLabel(priceKobo)} securely`}
             </button>
             <p className="t-small mt-2 text-center text-text-secondary">
-              Card payment by Paystack. Cancel any time. You keep access until the month you paid for ends.
+              Card payment by Paystack. Cancel any time.
             </p>
 
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5">

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Clock } from 'lucide-react'
 import { getSession } from '@/lib/auth'
 import {
-  PRICE_LABEL,
+  priceLabel,
   clearCheckoutStarted,
   fetchBilling,
   fetchSubscription,
@@ -35,7 +35,7 @@ function graceText(days: number | null): string {
   return `Payment is late. Orders stop in ${days} days.`
 }
 
-function Banner({ text, error, busy, onSubscribe }: { text: string; error: string; busy: boolean; onSubscribe: () => void }) {
+function Banner({ text, error, busy, priceKobo, onSubscribe }: { text: string; error: string; busy: boolean; priceKobo?: number | null; onSubscribe: () => void }) {
   return (
     <div className="border-b border-border bg-accent-light px-4 py-2.5 md:px-6">
       <div className="mx-auto flex max-w-5xl items-center gap-3">
@@ -46,7 +46,7 @@ function Banner({ text, error, busy, onSubscribe }: { text: string; error: strin
           disabled={busy}
           className="t-label press h-9 min-h-0 shrink-0 rounded-full bg-primary px-4 text-white"
         >
-          {busy ? 'Opening...' : `Subscribe for ${PRICE_LABEL}`}
+          {busy ? 'Opening...' : `Subscribe for ${priceLabel(priceKobo)}`}
         </button>
       </div>
       {error && <p className="t-small mx-auto mt-1 max-w-5xl text-danger">{error}</p>}
@@ -117,7 +117,7 @@ export default function BillingGate({ children }: { children: React.ReactNode })
   }
 
   // Backup for people who want to pay by bank transfer
-  const whatsapp = () => window.open(subscribeLink(orgName), '_blank', 'noopener,noreferrer')
+  const whatsapp = () => window.open(subscribeLink(orgName, billing?.priceKobo), '_blank', 'noopener,noreferrer')
 
   if (checkout.stage === 'redirecting') return <RedirectScreen />
 
@@ -128,6 +128,7 @@ export default function BillingGate({ children }: { children: React.ReactNode })
     return owner ? (
       <PaywallScreen
         variant={billing.phase === 'trial_ended' ? 'trial_ended' : 'ended'}
+        priceKobo={billing.priceKobo}
         busy={checkout.stage !== 'idle'}
         error={checkout.error}
         checking={checking}
@@ -157,12 +158,12 @@ export default function BillingGate({ children }: { children: React.ReactNode })
 
   return (
     <>
-      {banner && <Banner text={banner} error={checkout.error} busy={checkout.stage !== 'idle'} onSubscribe={checkout.start} />}
+      {banner && <Banner text={banner} error={checkout.error} busy={checkout.stage !== 'idle'} priceKobo={billing?.priceKobo} onSubscribe={checkout.start} />}
       {children}
       {celebrate && (
         <SuccessScreen
           orgName={orgName}
-          amountText={PRICE_LABEL}
+          amountText={priceLabel(billing?.priceKobo)}
           paidUntil={celebrate.paidUntil}
           onContinue={() => {
             setCelebrate(null)

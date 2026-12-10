@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, Clock, CreditCard, Lock, MessageCircle, RefreshCw } from 'lucide-react'
 import { getSession, type UserSession } from '@/lib/auth'
 import {
-  PRICE_LABEL,
+  priceLabel,
   announceBilling,
   clearCheckoutStarted,
   fetchBilling,
@@ -153,7 +153,7 @@ function describe(sub: Subscription, billing: Billing | null): View {
     return {
       ...base,
       title: 'Your subscription is active',
-      detail: `Your card is charged ${PRICE_LABEL} each month. Next payment around ${paidDate}.`,
+      detail: `Your card is charged ${priceLabel(billing?.priceKobo)} each month. Next payment around ${paidDate}.`,
       tone: 'good',
       card: true,
       cancel: true,
@@ -394,7 +394,7 @@ export default function SubscriptionPage() {
     }
   }
 
-  const openHelp = () => window.open(subscribeLink(session?.org_name ?? ''), '_blank', 'noopener,noreferrer')
+  const openHelp = () => window.open(subscribeLink(session?.org_name ?? '', billing?.priceKobo), '_blank', 'noopener,noreferrer')
 
   /* ---------- Full-screen moments ---------- */
 
@@ -411,7 +411,7 @@ export default function SubscriptionPage() {
     return (
       <SuccessScreen
         orgName={session?.org_name ?? ''}
-        amountText={row ? formatMoney(row) : PRICE_LABEL}
+        amountText={row ? formatMoney(row) : priceLabel(billing?.priceKobo)}
         paidUntil={sub?.paidUntil ?? null}
         onContinue={() => router.push('/dashboard/orders')}
       />
@@ -469,7 +469,7 @@ export default function SubscriptionPage() {
             <div className="mt-6 md:pl-[38px]">
               <button onClick={checkout.start} disabled={working} className="btn-primary h-14 w-full text-[15px] md:w-auto md:px-10">
                 <CreditCard size={18} />
-                {checkout.stage === 'starting' ? 'Opening payment...' : `${view.subscribeLabel} for ${PRICE_LABEL} a month`}
+                {checkout.stage === 'starting' ? 'Opening payment...' : `${view.subscribeLabel} for ${priceLabel(billing?.priceKobo)} a month`}
               </button>
               <p className="t-small mt-2 text-text-secondary">Secure card payment by Paystack. Cancel any time.</p>
             </div>
@@ -492,7 +492,7 @@ export default function SubscriptionPage() {
             <div className="flex items-baseline justify-between gap-4">
               <h3 className="t-h3 text-text-primary">Chopdesk Monthly</h3>
               <p className="t-h3 text-text-primary">
-                {PRICE_LABEL} <span className="t-body font-normal text-text-secondary">a month</span>
+                {priceLabel(billing?.priceKobo)} <span className="t-body font-normal text-text-secondary">a month</span>
               </p>
             </div>
             <ul className="mt-4 space-y-3">

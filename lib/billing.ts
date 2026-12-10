@@ -8,12 +8,28 @@ export type Billing = {
   locked: boolean
   endsAt: string | null
   daysLeft: number | null
+  priceKobo: number
 }
 
 // Until Paystack is connected, owners subscribe by chatting on WhatsApp
 const BILLING_WHATSAPP = '2349050778673'
 export const PRICE_LABEL = '\u20A610,000'
 export const PRICE_PER_DAY_LABEL = '\u20A6333'
+
+/** The price every business pays unless a launch rate is set on it: NGN 10,000 */
+export const STANDARD_PRICE_KOBO = 1_000_000
+
+/** Shows a price in kobo as naira, like N10,000. Falls back to the standard price if the server did not say. */
+export function priceLabel(kobo?: number | null): string {
+  const k = typeof kobo === 'number' && kobo > 0 ? kobo : STANDARD_PRICE_KOBO
+  return '\u20A6' + Math.round(k / 100).toLocaleString('en-NG')
+}
+
+/** Rough price per day, for the line under the price */
+export function pricePerDayLabel(kobo?: number | null): string {
+  const k = typeof kobo === 'number' && kobo > 0 ? kobo : STANDARD_PRICE_KOBO
+  return '\u20A6' + Math.round(k / 100 / 30).toLocaleString('en-NG')
+}
 
 /** What the owner gets for the price. Short, plain, and true to what the app does today. */
 export function planFeatures(maxPeople = 5): string[] {
@@ -36,8 +52,8 @@ export function formatDate(iso: string | null): string {
 const PHASES: BillingPhase[] = ['founding', 'trial', 'trial_ended', 'active', 'grace', 'expired']
 const CACHE_KEY = 'chopdesk_billing'
 
-export function subscribeLink(orgName: string): string {
-  const text = `Hi, I want to subscribe ${orgName || 'my kitchen'} to Chopdesk (${PRICE_LABEL} per month).`
+export function subscribeLink(orgName: string, priceKobo?: number | null): string {
+  const text = `Hi, I want to subscribe ${orgName || 'my kitchen'} to Chopdesk (${priceLabel(priceKobo)} per month).`
   return `https://wa.me/${BILLING_WHATSAPP}?text=${encodeURIComponent(text)}`
 }
 
@@ -51,6 +67,7 @@ function parse(data: unknown): Billing | null {
     locked: d.locked === true,
     endsAt: typeof d.ends_at === 'string' ? d.ends_at : null,
     daysLeft: typeof d.days_left === 'number' ? d.days_left : null,
+    priceKobo: typeof d.plan_amount_kobo === 'number' && d.plan_amount_kobo > 0 ? d.plan_amount_kobo : STANDARD_PRICE_KOBO,
   }
 }
 
