@@ -9,6 +9,16 @@ export type Billing = {
   endsAt: string | null
   daysLeft: number | null
   priceKobo: number
+  launch: LaunchOffer | null
+}
+
+/** The launch-price offer: how many slots are left and which number this business would be. */
+export type LaunchOffer = {
+  isLaunch: boolean
+  slotsLeft: number
+  slotsTotal: number
+  yourNumber: number | null
+  rateEndsAt: string | null
 }
 
 // Until Paystack is connected, owners subscribe by chatting on WhatsApp
@@ -68,15 +78,44 @@ function parse(data: unknown): Billing | null {
     endsAt: typeof d.ends_at === 'string' ? d.ends_at : null,
     daysLeft: typeof d.days_left === 'number' ? d.days_left : null,
     priceKobo: typeof d.plan_amount_kobo === 'number' && d.plan_amount_kobo > 0 ? d.plan_amount_kobo : STANDARD_PRICE_KOBO,
+    launch: null,
+  }
+}
+
+function parseLaunch(data: unknown): { offer: LaunchOffer; amountKobo: number } | null {
+  if (!data || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  if (typeof d.amount_kobo !== 'number' || d.amount_kobo <= 0) return null
+  return {
+    amountKobo: d.amount_kobo,
+    offer: {
+      isLaunch: d.is_launch === true,
+      slotsLeft: typeof d.slots_left === 'number' ? d.slots_left : 0,
+      slotsTotal: typeof d.slots_total === 'number' ? d.slots_total : 0,
+      yourNumber: typeof d.your_number === 'number' ? d.your_number : null,
+      rateEndsAt: typeof d.rate_ends_at === 'string' ? d.rate_ends_at : null,
+    },
   }
 }
 
 /** Asks the server for the billing state of a business. Returns null if it cannot be reached. */
 export async function fetchBilling(orgId: string): Promise<Billing | null> {
   try {
-    const { data, error } = await supabase.rpc('my_billing', { p_org: orgId })
-    if (error) return null
-    return parse(data)
+    const [billingRes, offerRes] = await Promise.all([
+      supabase.rpc('my_billing', { p_org: orgId }),
+      supabase.rpc('my_launch_offer', { p_org: orgId }),
+    ])
+    if (billingRes.error) return null
+    const billing = parse(billingRes.data)
+    if (!billing) return null
+    const found = offerRes.error ? null : parseLaunch(offerRes.data)
+    // Only a business that is not paying right now is shown the offer price.
+    // A paying business keeps the price it already pays.
+    const notPaying = billing.phase === 'trial' || billing.phase === 'trial_ended' || billing.phase === 'expired'
+    if (found && notPaying) {
+      return { ...billing, priceKobo: found.amountKobo, launch: found.offer }
+    }
+    return billing
   } catch {
     return null
   }

@@ -129,6 +129,7 @@ export default function BillingGate({ children }: { children: React.ReactNode })
       <PaywallScreen
         variant={billing.phase === 'trial_ended' ? 'trial_ended' : 'ended'}
         priceKobo={billing.priceKobo}
+        launch={billing.launch}
         busy={checkout.stage !== 'idle'}
         error={checkout.error}
         checking={checking}

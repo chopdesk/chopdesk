@@ -472,6 +472,12 @@ export default function SubscriptionPage() {
                 {checkout.stage === 'starting' ? 'Opening payment...' : `${view.subscribeLabel} for ${priceLabel(billing?.priceKobo)} a month`}
               </button>
               <p className="t-small mt-2 text-text-secondary">Secure card payment by Paystack. Cancel any time.</p>
+              {billing?.launch?.isLaunch && (
+                <p className="t-body mt-3 rounded-lg bg-primary-light px-4 py-3 text-text-primary">
+                  <span className="font-medium">Launch price: {billing.launch.slotsLeft} of {billing.launch.slotsTotal} slots left.</span>
+                  {billing.launch.yourNumber ? ` You would be kitchen #${billing.launch.yourNumber}.` : ''} Your launch price is locked for 12 months.
+                </p>
+              )}
             </div>
           )}
 

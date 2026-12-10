@@ -1,4 +1,4 @@
-﻿// create-checkout (billing step 3)
+// create-checkout (billing step 3)
 // Called by the app when an owner taps Subscribe. Runs on Deno inside Supabase.
 // Checks the caller is a signed-in OWNER of the business, then starts a Paystack
 // transaction with the monthly plan and the business id in the metadata.
@@ -97,11 +97,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     )
   }
 
-  // 3b. A business on a non-standard price must have its own Paystack plan.
-  const amountKobo = Number(org.plan_amount_kobo)
-  const planCode = (org.paystack_plan_code as string | null) ?? PLAN_CODE
-  if (!Number.isInteger(amountKobo) || (!org.paystack_plan_code && amountKobo !== STANDARD_AMOUNT_KOBO)) {
-    console.error('create-checkout: price and plan do not match for', orgId)
+  // 3b. The database picks this business's price and Paystack plan: the launch price
+  // while launch slots last, the standard price after. It also holds a slot for a short time.
+  const { data: priced, error: priceError } = await admin.rpc('reserve_checkout_price', { p_org: orgId })
+  if (priceError || !priced) {
+    console.error('create-checkout: could not set the price for', orgId, priceError?.message)
+    return json({ error: 'Could not work out the price for this business. Please contact support.' }, 500)
+  }
+  const amountKobo = Number(priced.amount_kobo)
+  const planCode = String(priced.plan_code ?? '')
+  if (!Number.isInteger(amountKobo) || amountKobo <= 0 || !planCode) {
+    console.error('create-checkout: bad price or plan for', orgId)
     return json({ error: 'This business needs its plan set up. Please contact support.' }, 500)
   }
 

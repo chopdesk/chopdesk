@@ -61,6 +61,7 @@ function CenterScreen({ label, children }: { label: string; children: ReactNode 
 type PaywallProps = {
   variant: 'trial_ended' | 'ended'
   priceKobo?: number | null
+  launch?: { isLaunch: boolean; slotsLeft: number; slotsTotal: number; yourNumber: number | null } | null
   busy: boolean
   error: string
   checking: boolean
@@ -71,7 +72,7 @@ type PaywallProps = {
   onCheck: () => void
 }
 
-export function PaywallScreen({ variant, priceKobo, busy, error, checking, note, onPay, onTransfer, onReports, onCheck }: PaywallProps) {
+export function PaywallScreen({ variant, priceKobo, launch, busy, error, checking, note, onPay, onTransfer, onReports, onCheck }: PaywallProps) {
   const trial = variant === 'trial_ended'
   const link = 't-label flex h-11 items-center px-1 text-text-secondary underline decoration-border-strong underline-offset-4'
 
@@ -101,6 +102,12 @@ export function PaywallScreen({ variant, priceKobo, busy, error, checking, note,
               <span className="text-lg text-white/70">a month</span>
             </p>
             <p className="mt-2 text-[15px] text-accent">That is about {pricePerDayLabel(priceKobo)} a day for your whole kitchen.</p>
+            {launch?.isLaunch && (
+              <p className="mt-3 inline-block rounded-full bg-white/15 px-3 py-1 text-[13px] font-medium text-white">
+                Launch price: {launch.slotsLeft} of {launch.slotsTotal} slots left
+                {launch.yourNumber ? ` - you would be kitchen #${launch.yourNumber}` : ''}
+              </p>
+            )}
           </div>
         </section>
 
