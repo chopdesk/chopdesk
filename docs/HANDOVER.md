@@ -83,7 +83,7 @@ Use `docs/engineering-review.md` as the detailed reference. The recommended orde
 3. **F-05:** Revoke direct shift creation so `open_shift()` is the only supported path.
 4. **F-04:** Enforce suspended organization status in database authorization helpers.
 5. **F-06:** Make last-owner protection safe under concurrent membership changes.
-6. **F-03:** Verify Paystack transactions and enforce exact amount/currency/plan/business association.
+6. **F-03 (done):** Paystack transactions are verified with Paystack, and the exact amount, currency and business are enforced (webhook verify step, migrations 0023 and 0025).
 7. Add automated tests for database rules and critical flows.
 8. Fix stock percentage calculation to account for added stock and standardize money arithmetic.
 9. Add a business switcher for users with multiple memberships.
@@ -123,7 +123,7 @@ Do not begin with a broad rewrite or visual redesign. Protect transaction correc
 - Server-only secrets: `SUPABASE_SERVICE_ROLE_KEY`, `PAYSTACK_SECRET_KEY`.
 - Never expose service-role or Paystack secret values to browser code.
 - Edge Functions: `create-checkout`, `manage-subscription`, `paystack-webhook`.
-- Webhook signature validation exists, but transaction verification and exact amount/plan/business checks are a documented high-priority improvement. Do not describe billing as production-hardened until F-03 is closed and tested.
+- Webhook checks: the signature, then every payment is verified with Paystack (status, reference, NGN). The business is matched from our own checkout metadata or the Paystack customer code, and apply_payment requires the exact amount for that business (plan_amount_kobo). The plan code is not compared separately. Tested end to end on staging in Paystack Test mode. Run one live-mode test payment before calling billing production-hardened.
 - The browser redirect from Paystack is not proof of payment. The database state updated by the trusted webhook is authoritative.
 
 ## 10. Validation status
