@@ -131,13 +131,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const activePath = parentOf[current] ?? current
   const inMore = moreItems.some((i) => i.path === activePath)
 
-  // Bottom bar highlight: tabs are 0-3, More is 4. It keeps its last spot while no tab is active.
-  const activeIdx = tabs.findIndex((t) => t.path === activePath) >= 0
-    ? tabs.findIndex((t) => t.path === activePath)
-    : inMore ? tabs.length : -1
-  const [bottomIdx, setBottomIdx] = useState(0)
-  if (activeIdx >= 0 && activeIdx !== bottomIdx) setBottomIdx(activeIdx)
-
   const measurePill = useCallback(() => {
     const el = itemRefs.current[activePath]
     if (!el || el.offsetHeight === 0) {
@@ -291,9 +284,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               style={{
                 top: pill.top,
                 height: pill.height,
-                transition: pillAnim
-                  ? 'top 180ms var(--ease-spring), height 180ms var(--ease-spring)'
-                  : 'none',
+                transition: 'none',
               }}
             />
           )}
@@ -400,21 +391,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         className="md:hidden bottom-nav fixed bottom-0 left-0 right-0 z-20 bg-white"
         style={{ padding: '0 0 env(safe-area-inset-bottom)' }}
       >
-        {/* Sliding highlight: one pill that glides to the active tab (5 equal slots) */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-0 top-[10px] h-8 w-1/5"
-          style={{
-            transform: `translateX(${bottomIdx * 100}%)`,
-            opacity: activeIdx >= 0 ? 1 : 0,
-            transition: 'transform 180ms var(--ease-spring), opacity 150ms var(--ease-standard)',
-          }}
-        >
-          <span className="mx-auto block h-8 w-14 rounded-full bg-primary/10" />
-        </span>
-
         {tabs.map(({ name, icon: Icon, path: itemPath }) => {
-          const isActive = activePath === itemPath
+          const isActive = !menuOpen && activePath === itemPath
           return (
             <Link
               key={itemPath}
@@ -426,7 +404,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 isActive ? 'text-primary' : 'text-text-muted'
               }`}
             >
-              <span className="relative flex h-8 w-14 items-center justify-center rounded-full">
+              <span className={`relative flex h-8 w-14 items-center justify-center rounded-full ${isActive ? 'bg-primary/10' : ''}`}>
                 <Icon size={22} strokeWidth={isActive ? 2.3 : 1.8} />
                 {itemPath === SHIFT_START && shiftOpen && (
                   <span className="absolute right-3 top-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-white" />
@@ -443,7 +421,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             inMore ? 'text-primary' : 'text-text-muted'
           }`}
         >
-          <span className="flex h-8 w-14 items-center justify-center rounded-full">
+          <span className={`flex h-8 w-14 items-center justify-center rounded-full ${inMore || menuOpen ? 'bg-primary/10' : ''}`}>
             <Menu size={22} strokeWidth={inMore ? 2.3 : 1.8} />
           </span>
           <span className={`text-[11px] leading-[14px] ${inMore ? 'font-semibold' : 'font-medium'}`}>More</span>
