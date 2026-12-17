@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -15,6 +15,7 @@ import { getActiveShift } from '@/lib/shift'
 import ConnectionStatus from '@/components/ConnectionStatus'
 import UpdateBanner, { UpdateButton } from '@/components/UpdateManager'
 import Logo from '@/components/brand/Logo'
+import LegalLinks from '@/components/LegalLinks'
 import { InstallButton } from '@/components/InstallPrompt'
 
 const SHIFT_START = '/dashboard/shift'
@@ -341,12 +342,13 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           ))}
+          <LegalLinks className="mt-4 hidden px-3 lg:flex" />
         </nav>
 
         <div className="shrink-0 border-t border-border px-2 pb-6 pt-3 lg:px-3">
           {/* Install and Update need room for text, so they live in the full sidebar only */}
           <div className="mb-2 hidden lg:block">
-            <InstallButton onAction={() => setMenuOpen(false)} />
+          <InstallButton onAction={() => setMenuOpen(false)} />
             <UpdateButton />
           </div>
           <button
@@ -518,6 +520,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="border-t border-border px-5 pb-3 pt-3">
+          <LegalLinks className="pb-3" />
           <InstallButton onAction={() => setMenuOpen(false)} />
 <UpdateButton />
         </div>
