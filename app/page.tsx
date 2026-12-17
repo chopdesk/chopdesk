@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -254,6 +254,11 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="border-t border-border">
+        <nav className="mx-auto flex w-full max-w-6xl flex-wrap justify-center gap-x-5 gap-y-2 px-6 pt-6 text-sm text-text-secondary">
+          <Link href="/terms" className="underline">Terms &amp; Conditions</Link>
+          <Link href="/privacy" className="underline">Privacy Policy</Link>
+          <Link href="/refund-policy" className="underline">Cancellation &amp; Refunds</Link>
+        </nav>
         <div className="mx-auto w-full max-w-6xl px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
           <Logo size={28} nameSize={22} />
           <p className="text-sm text-text-muted">
