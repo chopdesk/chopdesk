@@ -292,7 +292,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 top: pill.top,
                 height: pill.height,
                 transition: pillAnim
-                  ? 'top 380ms var(--ease-spring), height 380ms var(--ease-spring)'
+                  ? 'top 180ms var(--ease-spring), height 180ms var(--ease-spring)'
                   : 'none',
               }}
             />
@@ -407,7 +407,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
           style={{
             transform: `translateX(${bottomIdx * 100}%)`,
             opacity: activeIdx >= 0 ? 1 : 0,
-            transition: 'transform 380ms var(--ease-spring), opacity 150ms var(--ease-standard)',
+            transition: 'transform 180ms var(--ease-spring), opacity 150ms var(--ease-standard)',
           }}
         >
           <span className="mx-auto block h-8 w-14 rounded-full bg-primary/10" />
@@ -419,6 +419,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link
               key={itemPath}
               href={itemPath}
+              onPointerDown={(e) => { if (e.button === 0) setPending(itemPath) }}
+              onPointerCancel={() => setPending(null)}
               onClick={(e) => handleLink(e, itemPath)}
               className={`relative flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 ${
                 isActive ? 'text-primary' : 'text-text-muted'
@@ -493,45 +495,44 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto border-t border-border pb-2">
+        <div className="max-h-[55vh] overflow-y-auto border-t border-border px-4 pb-3">
           {visibleMoreGroups.map((group) => (
             <div key={group.label}>
-              <p className="t-small px-5 pb-1 pt-4 font-medium uppercase tracking-wide text-text-muted">
+              <p className="t-small px-1 pb-2 pt-4 font-medium uppercase tracking-wide text-text-muted">
                 {group.label}
               </p>
-              {group.items.map(({ name, icon: Icon, path: itemPath }) => {
-                const isActive = activePath === itemPath
-                return (
-                  <button
-                    key={itemPath}
-                    onClick={() => navigate(itemPath)}
-                    className={`flex h-12 w-full min-h-0 items-center gap-4 press press-flat px-5 text-left ${
-                      isActive ? 'bg-primary/10 text-primary' : 'text-text-primary'
-                    }`}
-                  >
-                    <Icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? '' : 'text-text-secondary'} />
-                    <span className="t-body flex-1 font-medium">{name}</span>
-                    <ChevronRight size={18} className="text-text-muted" />
-                  </button>
-                )
-              })}
+              <div className="grid grid-cols-4 gap-2">
+                {group.items.map(({ name, icon: Icon, path: itemPath }) => {
+                  const isActive = activePath === itemPath
+                  return (
+                    <button
+                      key={itemPath}
+                      onClick={() => navigate(itemPath)}
+                      className={`press flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center ${
+                        isActive ? 'bg-primary/10 text-primary' : 'bg-bg-subtle text-text-primary'
+                      }`}
+                    >
+                      <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
+                      <span className="text-[11px] font-medium leading-[14px]">{name}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           ))}
         </div>
 
-        <div className="border-t border-border px-5 pb-3 pt-3">
-          <LegalLinks className="pb-3" />
+        <div className="pb-safe border-t border-border px-4 pt-3">
           <InstallButton onAction={() => setMenuOpen(false)} />
-<UpdateButton />
-        </div>
-        <div className="pb-safe px-5 pb-6">
+          <UpdateButton />
           <button
             onClick={handleLogout}
-            className="flex h-12 w-full min-h-0 press press-flat items-center gap-4 text-danger"
+            className="press mt-2 flex h-11 w-full min-h-0 items-center justify-center gap-2 rounded-xl border border-border text-danger"
           >
-            <LogOut size={20} />
+            <LogOut size={18} />
             <span className="t-body font-medium">Sign Out</span>
           </button>
+          <LegalLinks className="justify-center py-3 !text-xs" />
         </div>
       </div>
     </div>

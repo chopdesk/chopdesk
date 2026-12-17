@@ -35,6 +35,7 @@ export default function ShiftClosePage() {
   const [counts, setCounts] = useState<Record<string, string>>({})
   const [showErrors, setShowErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   const init = async () => {
     const userSession = getSession()
@@ -92,7 +93,7 @@ export default function ShiftClosePage() {
     else (document.activeElement as HTMLElement | null)?.blur()
   }
 
-  const handleCloseShift = async () => {
+  const handleCloseShift = async (confirmed = false) => {
     if (!activeShift || submitting) return
 
     if (missing.length > 0) {
@@ -107,7 +108,11 @@ export default function ShiftClosePage() {
       return
     }
 
-    if (!window.confirm('Close the shift? This cannot be undone.')) return
+    if (!confirmed) {
+      setConfirming(true)
+      return
+    }
+    setConfirming(false)
 
     setSubmitting(true)
     try {
@@ -255,13 +260,25 @@ export default function ShiftClosePage() {
 
       <div className="fixed bottom-[var(--bottom-nav-h)] left-0 right-0 md:bottom-0 md:left-16 lg:left-56 p-4 bg-gradient-to-t from-bg-subtle via-bg-subtle to-transparent pt-8 z-20">
         <button
-          onClick={handleCloseShift}
+          onClick={() => handleCloseShift()}
           disabled={submitting}
           className="w-full bg-primary text-white py-4 rounded-xl font-medium shadow-lg disabled:opacity-60"
         >
           {submitting ? 'Closing Shift...' : 'Close Shift'}
         </button>
       </div>
+      {confirming && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 md:items-center" onClick={() => setConfirming(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Close shift" className="w-full max-w-sm rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="t-h3 text-text-primary">Close the shift?</p>
+            <p className="t-body mt-1 text-text-secondary">This cannot be undone.</p>
+            <div className="mt-5 flex gap-3">
+              <button onClick={() => setConfirming(false)} className="h-12 flex-1 rounded-xl border border-border font-medium">Cancel</button>
+              <button onClick={() => handleCloseShift(true)} className="h-12 flex-1 rounded-xl bg-primary font-medium text-white">Close Shift</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
