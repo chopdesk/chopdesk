@@ -9,6 +9,7 @@ import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import NoShiftState from '@/components/NoShiftState'
 import Spinner from '@/components/Spinner'
+import { useCachedState } from '@/lib/pageCache'
 import { Activity } from 'lucide-react'
 
 type StockRow = {
@@ -25,11 +26,15 @@ export default function StockBoard() {
   const router = useRouter()
   const toast = useToast()
   const [loading, setLoading] = useState(true)
-  const [noShift, setNoShift] = useState(false)
-  const [stockItems, setStockItems] = useState<StockRow[]>([])
-  const [activeShift, setActiveShift] = useState<ActiveShift | null>(null)
-  const [thresholds, setThresholds] = useState({ high: 30, low: 10 })
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
+  const [seen, setSeen] = useCachedState('stock.seen', false)
+  useEffect(() => {
+    if (!loading) setSeen(true)
+  }, [loading, setSeen])
+  const [noShift, setNoShift] = useCachedState('stock.noShift', false)
+  const [stockItems, setStockItems] = useCachedState<StockRow[]>('stock.stockItems', [])
+  const [activeShift, setActiveShift] = useCachedState<ActiveShift | null>('stock.activeShift', null)
+  const [thresholds, setThresholds] = useCachedState('stock.thresholds', { high: 30, low: 10 })
+  const [lastUpdated, setLastUpdated] = useCachedState<Date>('stock.lastUpdated', new Date())
 
   // Use a ref to track if we've already set up the subscription
   const subscriptionSetupDone = useRef<boolean>(false)
@@ -54,6 +59,7 @@ export default function StockBoard() {
         return
       }
 
+      setNoShift(false)
       setActiveShift(shift)
       await fetchStockData(shift.id)
       setupRealtimeSubscription(shift.id)
@@ -196,10 +202,10 @@ export default function StockBoard() {
   const lowCount      = stockItems.filter(i => getStockStatus(remainingQty(i), i.opening_qty).label === 'Low').length
   const criticalCount = stockItems.filter(i => ['Critical', 'No Stock'].includes(getStockStatus(remainingQty(i), i.opening_qty).label)).length
 
-  if (!loading && noShift) {
+  if (noShift && (!loading || seen)) {
     return <NoShiftState message="Stock is counted shift by shift. Start a shift to see what is in stock and record sales." />
   }
-  if (loading) {
+  if (loading && !seen) {
     return <Spinner fullScreen />
   }
 

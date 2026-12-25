@@ -8,6 +8,7 @@ import { getActiveShift, ensureJoined, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import NoShiftState from '@/components/NoShiftState'
 import Spinner from '@/components/Spinner'
+import { useCachedState } from '@/lib/pageCache'
 import OrderCart from '@/components/OrderCart'
 import VoiceOrderMic from '@/components/VoiceOrderMic'
 import { clearVoiceMarks } from '@/lib/voice/feedback'
@@ -43,19 +44,25 @@ export default function OrdersPage() {
   const router = useRouter()
   const toast = useToast()
   const [loading, setLoading] = useState(true)
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([])
-  const [categories, setCategories] = useState<string[]>([])
+  const [seen, setSeen] = useCachedState('orders.seen', false)
+  useEffect(() => {
+    if (!loading) setSeen(true)
+  }, [loading, setSeen])
+  const [menuItems, setMenuItems] = useCachedState<MenuItem[]>('orders.menuItems', [])
+  const [categories, setCategories] = useCachedState<string[]>('orders.categories', [])
   const [selectedCategory, setSelectedCategory] = useState('All')
-  const [cart, setCart] = useState<CartItem[]>([])
-  const [stockMap, setStockMap] = useState<Record<string, number>>({})
-  const [stockRows, setStockRows] = useState<StockRow[]>([])
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    typeof window === 'undefined' ? [] : JSON.parse(localStorage.getItem('current_order_cart') || '[]')
+  )
+  const [stockMap, setStockMap] = useCachedState<Record<string, number>>('orders.stockMap', {})
+  const [stockRows, setStockRows] = useCachedState<StockRow[]>('orders.stockRows', [])
   const [showCart, setShowCart] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
 
   // Active shift state
-  const [activeShift, setActiveShift] = useState<ActiveShift | null>(null)
-  const [noShift, setNoShift] = useState(false)
+  const [activeShift, setActiveShift] = useCachedState<ActiveShift | null>('orders.activeShift', null)
+  const [noShift, setNoShift] = useCachedState('orders.noShift', false)
 
   // Add stock modal state
   const [showAddStock, setShowAddStock] = useState(false)
@@ -70,7 +77,6 @@ export default function OrdersPage() {
     try {
       setLoading(true)
       setError(null)
-      setNoShift(false)
 
       const userSession = getSession()
 
@@ -95,6 +101,7 @@ export default function OrdersPage() {
         setLoading(false)
         return
       }
+      setNoShift(false)
       setActiveShift(shift)
 
       // Only check/record shift membership once per shift per session —
@@ -304,7 +311,7 @@ export default function OrdersPage() {
     }
   }, [isDropdownOpen])
 
-  if (loading) {
+  if (loading && !seen) {
     return <Spinner fullScreen />
   }
 

@@ -7,15 +7,20 @@ import { getSession, type UserSession } from '@/lib/auth'
 import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import Spinner from '@/components/Spinner'
+import { useCachedState } from '@/lib/pageCache'
 import { Package, Receipt, Users, TrendingUp } from 'lucide-react'
 
 export default function DashboardPage() {
   const router = useRouter()
   const toast = useToast()
   const [loading, setLoading] = useState(true)
-  const [session, setSession] = useState<UserSession | null>(null)
-  const [activeShift, setActiveShift] = useState<ActiveShift | null>(null)
-  const [stats, setStats] = useState({
+  const [seen, setSeen] = useCachedState('dash.seen', false)
+  useEffect(() => {
+    if (!loading) setSeen(true)
+  }, [loading, setSeen])
+  const [session, setSession] = useCachedState<UserSession | null>('dash.session', null)
+  const [activeShift, setActiveShift] = useCachedState<ActiveShift | null>('dash.activeShift', null)
+  const [stats, setStats] = useCachedState('dash.stats', {
     todayOrders: 0,
     todayRevenue: 0,
     activeStaff: 0,
@@ -98,7 +103,7 @@ export default function DashboardPage() {
     loadDashboard()
   }, [router])
 
-  if (loading) {
+  if (loading && !seen) {
     return <Spinner fullScreen />
   }
 
