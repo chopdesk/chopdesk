@@ -7,6 +7,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { getSession } from '@/lib/auth'
 import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
+import { wasInvolved } from '@/lib/shiftReport'
+import { stockLevel } from '@/lib/stock'
 import NoShiftState from '@/components/NoShiftState'
 import Spinner from '@/components/Spinner'
 import { useCachedState } from '@/lib/pageCache'
@@ -33,21 +35,11 @@ export default function StockBoard() {
   const [noShift, setNoShift] = useCachedState('stock.noShift', false)
   const [stockItems, setStockItems] = useCachedState<StockRow[]>('stock.stockItems', [])
   const [activeShift, setActiveShift] = useCachedState<ActiveShift | null>('stock.activeShift', null)
-  const [thresholds, setThresholds] = useCachedState('stock.thresholds', { high: 30, low: 10 })
   const [lastUpdated, setLastUpdated] = useCachedState<Date>('stock.lastUpdated', new Date())
 
   // Use a ref to track if we've already set up the subscription
   const subscriptionSetupDone = useRef<boolean>(false)
   const channelRef = useRef<RealtimeChannel | null>(null)
-
-  const fetchThresholds = async () => {
-    const { data } = await supabase.from('settings').select('key, value')
-    if (data) {
-      const high = parseInt(data.find(s => s.key === 'stock_threshold_high')?.value || '30')
-      const low  = parseInt(data.find(s => s.key === 'stock_threshold_low')?.value  || '10')
-      setThresholds({ high, low })
-    }
-  }
 
   const checkActiveShift = async () => {
     try {
@@ -77,7 +69,6 @@ export default function StockBoard() {
       router.replace('/auth/login')
       return
     }
-    fetchThresholds()
     checkActiveShift()
 
     return () => {
@@ -165,42 +156,53 @@ export default function StockBoard() {
   const soldQty = (item: StockRow) => item.opening_qty + item.added_qty - item.quantity
   const remainingQty = (item: StockRow) => item.quantity
 
-  const getStockStatus = (remaining: number, opening: number) => {
-    if (opening === 0) return {
+  const getStockStatus = (item: StockRow) => {
+    // Bar shows what is left out of everything available this shift
+    const available = item.opening_qty + item.added_qty
+    const pct = available > 0 ? (item.quantity / available) * 100 : 0
+
+    if (!wasInvolved(item)) return {
+      color: 'text-text-secondary',
+      bg: 'bg-bg-subtle',
+      label: 'Not in this shift',
+      fill: 'progress-fill-low',
+      pct,
+      rank: 3,
+    }
+    const level = stockLevel(item.quantity)
+    if (level === 'out') return {
       color: 'text-danger',
       bg: 'bg-danger/10',
-      label: 'No Stock',
+      label: 'Out',
       fill: 'progress-fill-low',
-      pct: 0,
-    }
-    const pct = (remaining / opening) * 100
-    if (pct > thresholds.high) return {
-      color: 'text-success',
-      bg: 'bg-success/10',
-      label: 'Good',
-      fill: 'progress-fill-high',
       pct,
+      rank: 0,
     }
-    if (pct >= thresholds.low) return {
+    if (level === 'low') return {
       color: 'text-warning',
       bg: 'bg-warning/10',
       label: 'Low',
       fill: 'progress-fill-medium',
       pct,
+      rank: 1,
     }
     return {
-      color: 'text-danger',
-      bg: 'bg-danger/10',
-      label: 'Critical',
-      fill: 'progress-fill-low',
+      color: 'text-success',
+      bg: 'bg-success/10',
+      label: 'Good',
+      fill: 'progress-fill-high',
       pct,
+      rank: 2,
     }
   }
 
+  // Problems first, then good, then items not stocked this shift
+  const sortedItems = [...stockItems].sort((a, b) => getStockStatus(a).rank - getStockStatus(b).rank)
+
   // Summary counts
-  const goodCount     = stockItems.filter(i => getStockStatus(remainingQty(i), i.opening_qty).label === 'Good').length
-  const lowCount      = stockItems.filter(i => getStockStatus(remainingQty(i), i.opening_qty).label === 'Low').length
-  const criticalCount = stockItems.filter(i => ['Critical', 'No Stock'].includes(getStockStatus(remainingQty(i), i.opening_qty).label)).length
+  const goodCount = stockItems.filter(i => getStockStatus(i).label === 'Good').length
+  const lowCount  = stockItems.filter(i => getStockStatus(i).label === 'Low').length
+  const outCount  = stockItems.filter(i => getStockStatus(i).label === 'Out').length
 
   if (noShift && (!loading || seen)) {
     return <NoShiftState message="Stock is counted shift by shift. Start a shift to see what is in stock and record sales." />
@@ -240,7 +242,7 @@ export default function StockBoard() {
             {[
               { label: 'Good',     value: goodCount,     color: 'text-white' },
               { label: 'Low',      value: lowCount,      color: 'text-white/70' },
-              { label: 'Critical', value: criticalCount, color: 'text-white/70' },
+              { label: 'Out',      value: outCount,      color: 'text-white/70' },
             ].map(({ label, value, color }) => (
               <div key={label} className="text-center">
                 <p className={`t-h2 ${color}`}>{value}</p>
@@ -266,10 +268,10 @@ export default function StockBoard() {
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {stockItems.map((item) => {
+            {sortedItems.map((item) => {
               const remaining = remainingQty(item)
               const sold = soldQty(item)
-              const status = getStockStatus(remaining, item.opening_qty)
+              const status = getStockStatus(item)
               return (
                 <div key={item.id} className="card">
                   {/* Item header */}

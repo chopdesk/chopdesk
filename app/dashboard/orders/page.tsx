@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { getSession } from '@/lib/auth'
 import { getActiveShift, ensureJoined, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
+import { stockLevel } from '@/lib/stock'
 import NoShiftState from '@/components/NoShiftState'
 import Spinner from '@/components/Spinner'
 import { useCachedState } from '@/lib/pageCache'
@@ -429,7 +430,7 @@ export default function OrdersPage() {
               <h3 className="font-medium text-sm sm:text-base">{item.name}</h3>
               <p className="text-xs text-gray-400 mt-0.5">{item.unit}</p>
               <p className="text-primary font-semibold mt-2 text-sm sm:text-base">₦{item.price.toLocaleString()}</p>
-              <p className={`text-xs mt-1 ${outOfStock ? 'text-danger' : remaining < 10 ? 'text-orange-500' : 'text-text-muted'}`}>
+              <p className={`text-xs mt-1 ${outOfStock ? 'text-danger' : stockLevel(remaining) === 'low' ? 'text-warning' : 'text-text-muted'}`}>
                 {outOfStock ? 'Out of stock' : `${remaining} left`}
               </p>
             </button>

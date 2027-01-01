@@ -208,6 +208,8 @@ Add a business selector after login and persist the selected organization only a
 
 #### F-08. Stock health percentage ignores stock added during the shift
 
+**Status:** fixed in code. `lib/stock.ts` now sets status by quantity (Out 0, Low 5 or fewer) on Home, Stock and Orders. The Stock page bar uses `opening_qty + added_qty`. The text below describes the earlier behaviour.
+
 **Evidence**
 
 - `app/dashboard/stock/page.tsx`: `soldQty()` correctly uses `opening_qty + added_qty - quantity`, but `getStockStatus()` calculates percentage as `remaining / opening`.

@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase'
 import { getSession, type UserSession } from '@/lib/auth'
 import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
+import { wasInvolved } from '@/lib/shiftReport'
+import { stockLevel } from '@/lib/stock'
 import Spinner from '@/components/Spinner'
 import { useCachedState } from '@/lib/pageCache'
 import { Package, Receipt, Users, TrendingUp } from 'lucide-react'
@@ -63,19 +65,14 @@ export default function DashboardPage() {
 
       let lowStockCount = 0
       if (shift) {
-        const { data: settingRows } = await supabase
-          .from('settings')
-          .select('key, value')
-          .eq('org_id', orgId)
-        const high = parseInt(settingRows?.find(s => s.key === 'stock_threshold_high')?.value || '30')
         const { data: stockRows } = await supabase
           .from('shift_stock')
-          .select('quantity, opening_qty')
+          .select('quantity, opening_qty, added_qty')
           .eq('shift_id', shift.id)
           .eq('org_id', orgId)
-        // Same rule as the Stock page: anything that is not "Good" counts as low
+        // Items never stocked this shift are not "low", they were never there
         lowStockCount = (stockRows || []).filter(r =>
-          r.opening_qty === 0 || (r.quantity / r.opening_qty) * 100 <= high
+          wasInvolved(r) && stockLevel(r.quantity) !== 'ok'
         ).length
       }
 

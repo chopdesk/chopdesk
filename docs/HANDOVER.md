@@ -85,7 +85,7 @@ Use `docs/engineering-review.md` as the detailed reference. The recommended orde
 5. **F-06:** Make last-owner protection safe under concurrent membership changes.
 6. **F-03 (done):** Paystack transactions are verified with Paystack, and the exact amount, currency and business are enforced (webhook verify step, migrations 0023 and 0025).
 7. Add automated tests for database rules and critical flows.
-8. Fix stock percentage calculation to account for added stock and standardize money arithmetic.
+8. Standardize money arithmetic (the stock percentage fix is done, see `lib/stock.ts`).
 9. Add a business switcher for users with multiple memberships.
 10. Complete staging/production separation, monitoring, backups, privacy and terms readiness.
 

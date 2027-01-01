@@ -53,7 +53,7 @@ Migration comments are authoritative for exact rollout sequencing. In particular
 - `shift_close`: blind count results and variance at shift close.
 - `orders`: order/shift/staff, line snapshots in `items_json`, subtotal/total, payment method, cash, transfer and change.
 - `expenses`: shift expense, amount, payment method and staff member who recorded it.
-- `settings`: key/value settings scoped to an organization. Current defaults include `stock_threshold_high` and `stock_threshold_low`.
+- `settings`: key/value settings scoped to an organization. Current defaults include `stock_threshold_high` and `stock_threshold_low`. The app no longer reads these two; stock status is set in `lib/stock.ts`.
 
 `shift_stock.item_id` intentionally has no menu foreign key so historical stock rows can remain even if a menu item is deleted. `orders.items_json` stores the item name and charged unit price at sale time so historical receipts/reports can preserve the transaction snapshot.
 
