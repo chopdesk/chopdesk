@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ChevronRight, CreditCard, History, LogOut, Mic, Receipt, Users, Utensils, Wallet,
+  ChartColumn, ChevronRight, CreditCard, History, LogOut, Mic, Receipt, Users, Utensils, Wallet,
 } from 'lucide-react'
 import { getSession, signOut, type UserSession } from '@/lib/auth'
 import { InstallButton } from '@/components/InstallPrompt'
@@ -15,6 +15,7 @@ const sections = [
   {
     title: 'Records',
     items: [
+      { name: 'Insights', hint: 'Sales trends and AI summary', icon: ChartColumn, href: '/dashboard/insights' },
       { name: 'Order History', hint: 'Past sales and receipts', icon: Receipt, href: '/dashboard/order-history' },
       { name: 'Shift History', hint: 'Closed shifts and stock counts', icon: History, href: '/dashboard/shifts' },
       { name: 'Expenses', hint: 'Money spent during a shift', icon: Wallet, href: '/dashboard/expenses?from=more' },

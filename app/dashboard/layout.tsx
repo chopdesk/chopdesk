@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Home, ShoppingBag, Package, Clock,
   Utensils, Receipt, History, Users,
-  LogOut, Menu, ChevronLeft, Mic, CreditCard,
+  LogOut, Menu, ChevronLeft, Mic, CreditCard, ChartColumn,
 } from 'lucide-react'
 import { signOut, getSession } from '@/lib/auth'
 import AuthGuard from '@/components/AuthGuard'
@@ -30,6 +30,7 @@ const TEAM = { name: 'Team', icon: Users, path: '/dashboard/team' }
 const VOICE = { name: 'Voice', icon: Mic, path: '/dashboard/voice' }
 const ORDER_HISTORY = { name: 'Order History', icon: Receipt, path: '/dashboard/order-history' }
 const SHIFT_HISTORY = { name: 'Shift History', icon: History, path: '/dashboard/shifts' }
+const INSIGHTS = { name: 'Insights', icon: ChartColumn, path: '/dashboard/insights' }
 const SUBSCRIPTION = { name: 'Subscription', icon: CreditCard, path: '/dashboard/subscription' }
 
 // Phone bottom bar: Orders sits in the middle because it is the most used screen
@@ -39,7 +40,7 @@ const tabs = [HOME, STOCK, ORDERS, SHIFT]
 const groups: { label: string | null; items: typeof tabs }[] = [
   { label: null, items: [HOME, ORDERS, STOCK, SHIFT] },
   { label: 'Manage', items: [MENU, TEAM, VOICE, SUBSCRIPTION] },
-  { label: 'Records', items: [ORDER_HISTORY, SHIFT_HISTORY] },
+  { label: 'Records', items: [INSIGHTS, ORDER_HISTORY, SHIFT_HISTORY] },
 ]
 const moreItems = groups.slice(1).flatMap((g) => g.items)
 const allItems = groups.flatMap((g) => g.items)
