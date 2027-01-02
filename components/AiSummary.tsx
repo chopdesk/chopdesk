@@ -21,7 +21,7 @@ export default function AiSummary({ data, cacheKey, days, autoOpen, onOpened }: 
 
   useEffect(() => {
     onOpened()
-    const key = cacheKey + '_v2'
+    const key = cacheKey + '_v3'
     async function run() {
       try {
         const saved = JSON.parse(localStorage.getItem(key) || 'null')
