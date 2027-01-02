@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -156,11 +156,27 @@ export default function PaymentPage() {
 
     setProcessing(true)
 
+    // If this id was already saved, ask, so a new customer's sale is not swallowed
+    let id = orderId
+    try {
+      id = JSON.parse(localStorage.getItem(ORDER_ID_KEY) || 'null')?.id || id
+    } catch {}
+    const { data: earlier } = await supabase.from('orders').select('created_at').eq('id', id).maybeSingle()
+    if (earlier) {
+      const time = new Date(earlier.created_at).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })
+      const isNew = window.confirm(`An order with these items was already saved at ${time}.\n\nOK: this is a NEW customer, save another sale.\nCancel: same customer, show that receipt.`)
+      if (isNew) {
+        localStorage.removeItem(ORDER_ID_KEY)
+        id = orderIdFor(cart)
+        setOrderId(id)
+      }
+    }
+
     // One call does everything in a single transaction on the server: it
     // checks stock, takes it, and saves the order. If anything fails, nothing
     // is saved and no stock moves.
     const { data: order, error } = await supabase.rpc('place_order', {
-      p_order_id:        orderId,
+      p_order_id:        id,
       p_shift_id:        activeShift.id,
       p_items:           cart.map(i => ({ item_id: i.id, qty: i.quantity })),
       p_payment_method:  paymentMethod,
