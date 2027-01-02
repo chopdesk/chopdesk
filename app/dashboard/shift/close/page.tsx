@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -9,6 +9,7 @@ import { useToast } from '@/lib/toast'
 import { wasInvolved } from '@/lib/shiftReport'
 import Spinner from '@/components/Spinner'
 import VoiceCountMic from '@/components/VoiceCountMic'
+import { useDraftCounts, clearDraft } from '@/lib/useDraftCounts'
 import { ClipboardCheck, CheckCircle2 } from 'lucide-react'
 
 // Note: this page deliberately never loads the expected remaining quantity.
@@ -32,7 +33,7 @@ export default function ShiftClosePage() {
   const [loading, setLoading] = useState(true)
   const [activeShift, setActiveShift] = useState<ActiveShift | null>(null)
   const [rows, setRows] = useState<CountRow[]>([])
-  const [counts, setCounts] = useState<Record<string, string>>({})
+  const [counts, setCounts] = useDraftCounts(activeShift ? `close:${activeShift.id}` : null)
   const [showErrors, setShowErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -131,7 +132,7 @@ export default function ShiftClosePage() {
         if (error.code === 'P0001') {
           if (error.message.includes('already closed')) {
             toast('This shift was already closed.', 'warning')
-            router.replace(`/dashboard/shifts/view?id=${activeShift.id}`)
+            clearDraft(`close:${activeShift.id}`); router.replace(`/dashboard/shifts/view?id=${activeShift.id}`)
             return
           }
           toast(error.message, 'error')
@@ -141,7 +142,7 @@ export default function ShiftClosePage() {
         throw new Error(error.message)
       }
 
-      router.replace(`/dashboard/shifts/view?id=${activeShift.id}`)
+      clearDraft(`close:${activeShift.id}`); router.replace(`/dashboard/shifts/view?id=${activeShift.id}`)
     } catch (err) {
       console.error(err)
       toast("Couldn't close the shift. Check your connection and tap Close Shift again.", 'error')

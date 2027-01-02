@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -8,6 +8,7 @@ import { getActiveShift, ensureJoined, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import Spinner from '@/components/Spinner'
 import VoiceCountMic from '@/components/VoiceCountMic'
+import { useDraftCounts, clearDraft } from '@/lib/useDraftCounts'
 import { ArrowRight, Play, Users, Utensils } from 'lucide-react'
 
 type MenuItem = {
@@ -30,7 +31,8 @@ export default function ShiftGatePage() {
   const [joining, setJoining] = useState(false)
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
-  const [openingQty, setOpeningQty] = useState<Record<string, string>>({})
+  const session = getSession()
+  const [openingQty, setOpeningQty] = useDraftCounts(session ? `open:${session.location_id}` : null)
   const [submitting, setSubmitting] = useState(false)
 
   const init = async () => {
@@ -45,7 +47,7 @@ export default function ShiftGatePage() {
 
       if (shift) {
         setActiveShift(shift)
-        setMode('join')
+        clearDraft(`open:${userSession.location_id}`); setMode('join')
         setLoading(false)
         return
       }
@@ -59,7 +61,7 @@ export default function ShiftGatePage() {
       if (menuError) throw new Error(menuError.message)
 
       setMenuItems(menu || [])
-      setOpeningQty({})
+      
       setMode('start')
       setLoading(false)
     } catch (err) {
@@ -81,7 +83,7 @@ export default function ShiftGatePage() {
 
     try {
       await ensureJoined(activeShift.id, userSession.id)
-      router.push('/dashboard/orders')
+      clearDraft(`open:${userSession.location_id}`); router.push('/dashboard/orders')
     } catch (err) {
       console.error(err)
       toast("Couldn't join the shift. Try again.", 'error', { label: 'Retry', onClick: handleJoin })
@@ -120,7 +122,7 @@ export default function ShiftGatePage() {
         throw new Error(openError.message)
       }
 
-      router.push('/dashboard/orders')
+      clearDraft(`open:${userSession.location_id}`); router.push('/dashboard/orders')
     } catch (err) {
       console.error(err)
       toast("Couldn't start the shift. Check your connection and tap Start again.", 'error')
