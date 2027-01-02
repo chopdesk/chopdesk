@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -9,6 +9,7 @@ import { useToast } from '@/lib/toast'
 import { wasInvolved } from '@/lib/shiftReport'
 import { stockLevel } from '@/lib/stock'
 import Spinner from '@/components/Spinner'
+import NewYearMarquee from '@/components/NewYearMarquee'
 import { useCachedState } from '@/lib/pageCache'
 import { Package, Receipt, Users, TrendingUp } from 'lucide-react'
 
@@ -106,6 +107,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-full bg-bg-subtle">
+      <NewYearMarquee />
       <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:space-y-6 md:p-6">
         {/* Welcome Section */}
         <div className="bg-white rounded-2xl p-4 shadow-sm">
