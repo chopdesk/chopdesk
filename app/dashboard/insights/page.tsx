@@ -1,65 +1,13 @@
 ﻿'use client'
 
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import AiSummary from '@/components/AiSummary'
 import { getSession } from '@/lib/auth'
-import { supabase } from '@/lib/supabase'
 import { loadInsights, naira, type Insights } from '@/lib/insights'
 import Spinner from '@/components/Spinner'
 
 const PERIODS = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }]
-const KEEP_MS = 3 * 60 * 60 * 1000 // reuse a summary for 3 hours, to stay in the free limit
 const card = 'rounded-lg border border-border bg-white p-4'
-
-function AiSummary({ data, cacheKey, days }: { data: Insights; cacheKey: string; days: number }) {
-  const [text, setText] = useState('')
-  const [shown, setShown] = useState(0)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    let live = true
-    async function run() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(cacheKey) || 'null')
-        if (saved && Date.now() - saved.at < KEEP_MS) return setText(saved.text)
-      } catch {
-        // no saved copy
-      }
-      const { findings, byDay, ...totals } = data
-      const { data: reply, error } = await supabase.functions.invoke('insights-summary', {
-        body: { days, ...totals, findings, byDay: days > 1 ? byDay : undefined },
-      })
-      if (!live) return
-      if (error || !reply?.text) return setFailed(true)
-      setText(reply.text)
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), text: reply.text }))
-      } catch {
-        // storage blocked
-      }
-    }
-    run()
-    return () => { live = false }
-    // Runs once per period: the parent remounts this when the period changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Type the summary out
-  useEffect(() => {
-    if (shown >= text.length) return
-    const timer = setTimeout(() => setShown((n) => n + 3), 20)
-    return () => clearTimeout(timer)
-  }, [shown, text])
-
-  return (
-    <section className={card}>
-      <h2 className="mb-2 flex items-center gap-2 font-semibold text-primary"><Sparkles size={18} /> AI summary</h2>
-      <p className="whitespace-pre-line text-text-primary">
-        {failed ? 'The AI summary is not available right now.' : text ? text.slice(0, shown) : 'Reading your numbers...'}
-      </p>
-    </section>
-  )
-}
 
 export default function InsightsPage() {
   const [days, setDays] = useState(7)
@@ -96,7 +44,7 @@ export default function InsightsPage() {
 
       {data && (data.orders > 0 || data.expenses > 0) && (
         <>
-          <AiSummary key={`${result!.org}:${days}`} cacheKey={`chopdesk_ai_${result!.org}_${days}`} data={data} days={days} />
+          <AiSummary key={`${result!.org}:${days}`} cacheKey={`chopdesk_ai_${result!.org}_${days}`} data={data} days={days} autoOpen onOpened={() => {}} />
 
           <div className="grid grid-cols-2 gap-3">
             {[
