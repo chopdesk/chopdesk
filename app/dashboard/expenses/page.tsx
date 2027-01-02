@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -8,6 +8,7 @@ import { getActiveShift, type ActiveShift } from '@/lib/shift'
 import { useToast } from '@/lib/toast'
 import NoShiftState from '@/components/NoShiftState'
 import Spinner from '@/components/Spinner'
+import ExpenseHistory from '@/components/ExpenseHistory'
 import { Plus, Trash2, X, Banknote, Smartphone } from 'lucide-react'
 
 type Expense = {
@@ -22,6 +23,7 @@ type Expense = {
 export default function ExpensesPage() {
   const router = useRouter()
   const toast = useToast()
+  const [view, setView] = useState<'shift' | 'history'>('shift')
   const [loading, setLoading] = useState(true)
   const [noShift, setNoShift] = useState(false)
   const [session, setSession] = useState<UserSession | null>(null)
@@ -128,8 +130,34 @@ export default function ExpensesPage() {
   const cashTotal     = expenses.filter(e => e.payment_method === 'cash').reduce((s, e) => s + e.amount, 0)
   const transferTotal = expenses.filter(e => e.payment_method === 'transfer').reduce((s, e) => s + e.amount, 0)
 
+  const tabs = (
+    <div className="mx-auto flex max-w-lg gap-2 px-4 pt-4">
+      {(['shift', 'history'] as const).map((v) => (
+        <button
+          key={v}
+          onClick={() => setView(v)}
+          aria-pressed={view === v}
+          className={`press flex-1 rounded-lg border py-2 text-sm font-medium ${
+            view === v ? 'border-primary bg-primary text-white' : 'border-border bg-white text-text-secondary'
+          }`}
+        >
+          {v === 'shift' ? 'This shift' : 'History'}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (view === 'history') {
+    return (
+      <div className="min-h-full bg-bg-subtle pb-8">
+        {tabs}
+        <ExpenseHistory />
+      </div>
+    )
+  }
+
   if (!loading && noShift) {
-    return <NoShiftState message="Expenses are recorded against a shift. Start a shift to log what you spend." />
+    return <>{tabs}<NoShiftState message="Expenses are recorded against a shift. Start a shift to log what you spend." /></>
   }
   if (loading) {
     return <Spinner fullScreen />
@@ -137,6 +165,7 @@ export default function ExpensesPage() {
 
   return (
     <div className="min-h-full bg-bg-subtle pb-24">
+      {tabs}
       <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6 lg:grid lg:grid-cols-[22rem_1fr] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-6 lg:space-y-0">
 
         {/* Summary card */}
