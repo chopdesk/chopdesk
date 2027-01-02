@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
@@ -21,8 +21,8 @@ import { PausedScreen, PaywallScreen, RedirectScreen, SuccessScreen } from '@/co
 
 // When a business is locked, these pages still work. Reports are never held hostage,
 // and Close Shift stays open so a shift left open can always be finished.
-const OWNER_PAGES = ['/dashboard/shifts', '/dashboard/order-history', '/dashboard/shift/close', '/dashboard/subscription']
-const STAFF_PAGES = ['/dashboard/shift/close']
+const OWNER_PAGES = ['/dashboard/shifts', '/dashboard/more', '/dashboard/order-history', '/dashboard/shift/close', '/dashboard/subscription']
+const STAFF_PAGES = ['/dashboard/shift/close', '/dashboard/more']
 const SUBSCRIPTION_PAGE = '/dashboard/subscription'
 
 function trialText(days: number | null): string {

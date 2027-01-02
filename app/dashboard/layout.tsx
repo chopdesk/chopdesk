@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Home, ShoppingBag, Package, Clock,
   Utensils, Receipt, History, Users,
-  LogOut, Menu, X, ChevronRight, ChevronLeft, Mic, CreditCard,
+  LogOut, Menu, ChevronLeft, Mic, CreditCard,
 } from 'lucide-react'
 import { signOut, getSession } from '@/lib/auth'
 import AuthGuard from '@/components/AuthGuard'
@@ -41,13 +41,12 @@ const groups: { label: string | null; items: typeof tabs }[] = [
   { label: 'Manage', items: [MENU, TEAM, VOICE, SUBSCRIPTION] },
   { label: 'Records', items: [ORDER_HISTORY, SHIFT_HISTORY] },
 ]
-const moreGroups = groups.slice(1)
-const moreItems = moreGroups.flatMap((g) => g.items)
+const moreItems = groups.slice(1).flatMap((g) => g.items)
 const allItems = groups.flatMap((g) => g.items)
 
 // Pages reached from inside a flow still need a real title in the top bar
 const extraTitles: Record<string, string> = {
-  '/dashboard/expenses': 'Expenses',
+  '/dashboard/expenses': 'Expenses', '/dashboard/more': 'More',
   '/dashboard/shift/close': 'Close Shift',
   '/dashboard/shifts/view': 'Shift Details',
   '/dashboard/payment': 'Payment',
@@ -77,9 +76,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const path = pathname.replace(/\/+$/, '') || '/'
   const router = useRouter()
 
-  const [menuOpen, setMenuOpen] = useState(false)
   const [orgName, setOrgName] = useState('')
-  const [firstName, setFirstName] = useState('')
   const [isOwner, setIsOwner] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [shiftOpen, setShiftOpen] = useState(false)
@@ -90,15 +87,10 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const [pill, setPill] = useState<{ top: number; height: number } | null>(null)
   const [pillAnim, setPillAnim] = useState(false)
 
-  // More sheet: drag the top part down to close it
-  const [dragY, setDragY] = useState(0)
-  const [dragging, setDragging] = useState(false)
-  const drag = useRef<{ startY: number; lastY: number; lastT: number; v: number; dy: number; active: boolean } | null>(null)
 
   useEffect(() => {
     const session = getSession()
     setOrgName(session?.org_name || '')
-    setFirstName(session?.first_name || '')
     setIsOwner(session?.role === 'owner')
   }, [])
 
@@ -125,11 +117,10 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const visibleGroups = isOwner
     ? groups
     : groups.map((g) => ({ ...g, items: g.items.filter((i) => i.path !== SUBSCRIPTION.path) }))
-  const visibleMoreGroups = visibleGroups.slice(1)
 
   const current = pending ?? path
   const activePath = parentOf[current] ?? current
-  const inMore = moreItems.some((i) => i.path === activePath)
+  const inMore = activePath === '/dashboard/more' || moreItems.some((i) => i.path === activePath)
 
   const measurePill = useCallback(() => {
     const el = itemRefs.current[activePath]
@@ -165,25 +156,20 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   // Pages reached from the nav, and the Receipt screen, never show it.
   const hasNoBack =
     isTabRoot ||
-    allItems.some((i) => i.path === path) ||
+    path === '/dashboard/more' ||
     path === SHIFT_CLOSE ||
     path === '/dashboard/receipt'
   const showBack = !isHome && !hasNoBack
+  // Pages listed on More: phones go back there. Wider screens have the sidebar.
+  const fromMore = moreItems.some((i) => i.path === path)
 
   const pageTitle = isHome
     ? orgName || 'Chopdesk'
     : allItems.find((i) => i.path === path)?.name || extraTitles[path] || orgName || 'Chopdesk'
 
-  const navigate = (target: string) => {
-    setMenuOpen(false)
-    setPending(target)
-    router.push(target)
-  }
-
   // Shift tab: go straight to Close Shift if one is open, otherwise Start Shift.
   // Uses the last known answer so the tap never waits on the network, then double-checks.
   const handleShiftNav = async () => {
-    setMenuOpen(false)
     setPending(SHIFT_START)
 
     const guess = shiftActive.current
@@ -218,44 +204,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       handleShiftNav()
       return
     }
-    setMenuOpen(false)
     setPending(target)
   }
 
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    drag.current = { startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, v: 0, dy: 0, active: false }
-  }
-
-  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (!d) return
-    const dy = e.clientY - d.startY
-    if (!d.active) {
-      // Ignore small wiggles so taps on the close button still work
-      if (Math.abs(dy) < 6) return
-      d.active = true
-      setDragging(true)
-      e.currentTarget.setPointerCapture(e.pointerId)
-    }
-    const dt = e.timeStamp - d.lastT
-    if (dt > 0) d.v = (e.clientY - d.lastY) / dt
-    d.lastY = e.clientY
-    d.lastT = e.timeStamp
-    d.dy = Math.max(0, dy)
-    setDragY(d.dy)
-  }
-
-  const onDragEnd = () => {
-    const d = drag.current
-    drag.current = null
-    if (!d) return
-    setDragging(false)
-    setDragY(0)
-    if (d.active && (d.dy > 100 || d.v > 0.5)) setMenuOpen(false)
-  }
-
   const handleBack = () => {
-    router.push(backTo[path] || '/dashboard')
+    const viaMore = fromMore || new URLSearchParams(window.location.search).get('from') === 'more'
+    router.push(viaMore ? '/dashboard/more' : backTo[path] || '/dashboard')
   }
 
   const handleLogout = async () => {
@@ -339,7 +293,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         <div className="shrink-0 border-t border-border px-2 pb-6 pt-3 lg:px-3">
           {/* Install and Update need room for text, so they live in the full sidebar only */}
           <div className="mb-2 hidden lg:block">
-          <InstallButton onAction={() => setMenuOpen(false)} />
+          <InstallButton />
             <UpdateButton />
           </div>
           <button
@@ -360,7 +314,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
           <button
             onClick={handleBack}
             aria-label="Go back"
-            className={`mr-1 flex h-10 w-10 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full press text-text-primary `}
+            className={`mr-1 flex h-10 w-10 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full press text-text-primary ${fromMore ? 'md:hidden' : ''}`}
           >
             <ChevronLeft size={24} strokeWidth={2} />
           </button>
@@ -392,7 +346,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         style={{ padding: '0 0 env(safe-area-inset-bottom)' }}
       >
         {tabs.map(({ name, icon: Icon, path: itemPath }) => {
-          const isActive = !menuOpen && activePath === itemPath
+          const isActive = activePath === itemPath
           return (
             <Link
               key={itemPath}
@@ -415,104 +369,19 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
           )
         })}
 
-        <button
-          onClick={() => setMenuOpen(true)}
+        <Link
+          href="/dashboard/more" onClick={() => setPending('/dashboard/more')}
           className={`relative flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 ${
             inMore ? 'text-primary' : 'text-text-muted'
           }`}
         >
-          <span className={`flex h-8 w-14 items-center justify-center rounded-full ${inMore || menuOpen ? 'bg-primary/10' : ''}`}>
+          <span className={`flex h-8 w-14 items-center justify-center rounded-full ${inMore ? 'bg-primary/10' : ''}`}>
             <Menu size={22} strokeWidth={inMore ? 2.3 : 1.8} />
           </span>
           <span className={`text-[11px] leading-[14px] ${inMore ? 'font-semibold' : 'font-medium'}`}>More</span>
-        </button>
+        </Link>
       </nav>
 
-      {/* Sheet overlay (always mounted so it can fade) */}
-      <div
-        className={`md:hidden fixed inset-0 z-40 bg-black/35 transition-opacity duration-300 ${
-          menuOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-        onClick={() => setMenuOpen(false)}
-      />
-
-      {/* More sheet */}
-      <div
-        inert={!menuOpen}
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-50 rounded-t-[20px] bg-white will-change-transform transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
-          menuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full'
-        }`}
-        style={dragY > 0 || dragging ? { transform: `translateY(${dragY}px)`, transition: dragging ? 'none' : undefined } : undefined}
-      >
-        {/* Drag this part down to close the sheet */}
-        <div
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={onDragEnd}
-          className="touch-none"
-        >
-        <div className="mx-auto mb-1 mt-3 h-1 w-10 rounded-full bg-border" />
-
-        {/* Business header */}
-        <div className="flex items-center gap-3 px-5 py-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <span className="t-h3">{(orgName || 'C').charAt(0).toUpperCase()}</span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="t-h3 truncate text-text-primary">{orgName || 'Chopdesk'}</p>
-            {firstName && <p className="t-small truncate text-text-secondary">{firstName}</p>}
-          </div>
-          <button
-            onClick={() => setMenuOpen(false)}
-            aria-label="Close menu"
-            className="flex h-9 w-9 min-h-0 min-w-0 items-center justify-center press rounded-full text-text-muted"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        </div>
-
-        <div className="max-h-[55vh] overflow-y-auto border-t border-border px-4 pb-3">
-          {visibleMoreGroups.map((group) => (
-            <div key={group.label}>
-              <p className="t-small px-1 pb-2 pt-4 font-medium uppercase tracking-wide text-text-muted">
-                {group.label}
-              </p>
-              <div className="grid grid-cols-4 gap-2">
-                {group.items.map(({ name, icon: Icon, path: itemPath }) => {
-                  const isActive = activePath === itemPath
-                  return (
-                    <button
-                      key={itemPath}
-                      onClick={() => navigate(itemPath)}
-                      className={`press flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center ${
-                        isActive ? 'bg-primary/10 text-primary' : 'bg-bg-subtle text-text-primary'
-                      }`}
-                    >
-                      <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
-                      <span className="text-[11px] font-medium leading-[14px]">{name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="pb-safe border-t border-border px-4 pt-3">
-          <InstallButton onAction={() => setMenuOpen(false)} />
-          <UpdateButton />
-          <button
-            onClick={handleLogout}
-            className="press mt-2 flex h-11 w-full min-h-0 items-center justify-center gap-2 rounded-xl border border-border text-danger"
-          >
-            <LogOut size={18} />
-            <span className="t-body font-medium">Sign Out</span>
-          </button>
-          <LegalLinks className="justify-center py-3 !text-xs" />
-        </div>
-      </div>
     </div>
   )
 }
