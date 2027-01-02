@@ -152,11 +152,6 @@ export default function TeamPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 pb-28 sm:p-6 sm:pb-28 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
-      <div className="lg:col-span-2">
-        <h1 className="t-h1 text-text-primary">Team</h1>
-        <p className="t-body text-text-secondary">{session?.org_name}</p>
-      </div>
-
       <section>
         <p className="t-label text-text-secondary mb-3">Members ({members.length})</p>
         <div className="space-y-3">

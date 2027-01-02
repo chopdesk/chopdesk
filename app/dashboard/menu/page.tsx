@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -116,8 +116,7 @@ export default function MenuManagement() {
 
   return (
     <div className="mx-auto max-w-5xl p-4 pb-28 sm:p-6 sm:pb-28">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="t-h1 text-text-primary">Menu Items</h1>
+      <div className="mb-4 flex justify-end empty:hidden">
         {isOwner && (
           <button onClick={() => openModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
             <Plus size={16} /> Add Item

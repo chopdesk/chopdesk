@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -7,7 +7,7 @@ import { getSession } from '@/lib/auth'
 import { useToast } from '@/lib/toast'
 import Spinner from '@/components/Spinner'
 import { buildShiftReport, type Discrepancy } from '@/lib/shiftReport'
-import { Copy, ChevronLeft } from 'lucide-react'
+import { Copy } from 'lucide-react'
 
 type ShiftStockRow = {
   id: string
@@ -238,13 +238,6 @@ function ShiftDetailContent() {
 
   return (
     <div className="min-h-full bg-bg-subtle p-4 pb-32">
-      <button
-        onClick={() => router.push('/dashboard/shifts')}
-        className="flex items-center gap-1 text-sm text-text-secondary mb-3"
-      >
-        <ChevronLeft size={16} /> Shift History
-      </button>
-
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 max-w-lg mx-auto">
         <div className="p-4 border-b">
           <span className="font-semibold">Shift Summary</span>

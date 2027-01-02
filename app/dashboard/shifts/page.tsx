@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -98,10 +98,6 @@ export default function ShiftsHistoryPage() {
 
   return (
     <div className="min-h-full bg-bg-subtle pb-8">
-      <div className="bg-white border-b sticky top-0 z-10 px-4 py-4">
-        <span className="font-semibold">Shift History</span>
-      </div>
-
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-3 p-4 md:grid-cols-2 md:p-6 xl:grid-cols-3">
         {shifts.length === 0 ? (
           <div className="col-span-full rounded-xl bg-white p-6 text-center t-body text-text-muted">

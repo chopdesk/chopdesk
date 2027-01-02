@@ -218,8 +218,6 @@ export default function OrderHistoryPage() {
     <div className="min-h-full bg-bg-subtle pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:space-y-6 md:p-6">
 
-        <h1 className="t-h1 text-text-primary">Order History</h1>
-
         {/* Stats: real totals for every matching order */}
         <div className="grid grid-cols-3 gap-2 md:gap-3">
           {[
